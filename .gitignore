@@ -1,0 +1,53 @@
+# Requirement documentation
+Requirement/
+requirement/
+
+# Dependencies
+node_modules/
+*/node_modules/
+
+# Production & Build Output
+dist/
+*/dist/
+dist-ssr/
+*/dist-ssr/
+build/
+*/build/
+out/
+*/out/
+temp_runs/
+*/temp_runs/
+
+# Environment Variables & Secrets
+.env
+.env.*
+*.local
+*/.env
+*/.env.*
+
+# Logs & Test Results
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+test-results/
+coverage/
+
+# Cache & Build Info
+*.tsbuildinfo
+.eslintcache
+.stylelintcache
+
+# Editor & OS Files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
