@@ -97,7 +97,7 @@ Whether deploying microservices, payment gateways, or real-time event brokers, V
 ```
                      ┌────────────────────────────────────────┐
                      │          Volttest Dashboard UI         │
-                     │  (React 18 + Vite + Tailwind + ECharts) │
+                     │  (React 18 + Vite + Tailwind + ECharts)│
                      └───────────────────┬────────────────────┘
                                          │ WebSocket / REST
                      ┌───────────────────▼────────────────────┐
