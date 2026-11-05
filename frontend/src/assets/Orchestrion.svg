@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 72" fill="none">
+  <defs>
+    <!-- Background Icon Gradient -->
+    <linearGradient id="orch-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#a855f7" />
+      <stop offset="100%" stop-color="#6b21a8" />
+    </linearGradient>
+    <filter id="orch-shadow" x="-10%" y="-10%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#9333ea" flood-opacity="0.35" />
+    </filter>
+  </defs>
+
+  <!-- App Icon Badge -->
+  <rect x="8" y="8" width="56" height="56" rx="16" fill="url(#orch-bg)" filter="url(#orch-shadow)" />
+  <rect x="8" y="8" width="56" height="56" rx="16" stroke="#ffffff" stroke-width="1.2" stroke-opacity="0.2" />
+
+  <!-- Conductor Wave & Harmonized Matrix -->
+  <g transform="translate(18, 18)">
+    <!-- Connected Conductor Bars -->
+    <path d="M6 18 C10 10, 14 10, 18 18 C22 26, 26 26, 30 18" stroke="#f3e8ff" stroke-width="2.8" stroke-linecap="round" fill="none" />
+    <path d="M6 24 C10 18, 14 18, 18 24 C22 30, 26 30, 30 24" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-opacity="0.6" fill="none" />
+    
+    <!-- Matrix Nodes (Load Nodes) -->
+    <circle cx="6" cy="18" r="3" fill="#ffffff" />
+    <circle cx="18" cy="18" r="3" fill="#38bdf8" />
+    <circle cx="30" cy="18" r="3" fill="#ffffff" />
+
+    <!-- Baton / Vertical Sync Axis -->
+    <line x1="18" y1="6" x2="18" y2="13" stroke="#fbcfe8" stroke-width="2.5" stroke-linecap="round" />
+  </g>
+
+  <!-- Brand Typography -->
+  <text x="76" y="34" fill="#ffffff" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, Roboto, sans-serif" font-weight="800" font-size="22" letter-spacing="-0.6">Orchestrion</text>
+  <text x="76" y="52" fill="#c084fc" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, Roboto, sans-serif" font-weight="700" font-size="10.5" letter-spacing="1.8">HARMONIZED SCALE</text>
+</svg>

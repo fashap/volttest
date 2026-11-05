@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 72" fill="none">
+  <defs>
+    <!-- Background Icon Gradient -->
+    <linearGradient id="volt-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0ea5e9" />
+      <stop offset="100%" stop-color="#0369a1" />
+    </linearGradient>
+    <filter id="volt-shadow" x="-10%" y="-10%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#0284c7" flood-opacity="0.35" />
+    </filter>
+  </defs>
+
+  <!-- App Icon Badge -->
+  <rect x="8" y="8" width="56" height="56" rx="16" fill="url(#volt-bg)" filter="url(#volt-shadow)" />
+  <rect x="8" y="8" width="56" height="56" rx="16" stroke="#ffffff" stroke-width="1.2" stroke-opacity="0.2" />
+
+  <!-- High-Tension Energy Monogram (V + Bolt) -->
+  <g transform="translate(19, 17)">
+    <!-- Faceted Shield Rim -->
+    <path d="M4 8 L17 4 L30 8 L30 20 C30 27 17 32 17 32 C17 32 4 27 4 20 Z" stroke="#ffffff" stroke-width="1.8" stroke-opacity="0.4" fill="none" stroke-linejoin="round" />
+    
+    <!-- Sharp Kinetic Bolt (Negative-cut feel) -->
+    <path d="M19 6 L10 19 H17 L15 28 L24 15 H17 L19 6 Z" fill="#ffffff" stroke="#e0f2fe" stroke-width="1" stroke-linejoin="round" />
+  </g>
+
+  <!-- Brand Typography -->
+  <text x="76" y="34" fill="#ffffff" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, Roboto, sans-serif" font-weight="800" font-size="22" letter-spacing="-0.6">Volttest</text>
+  <text x="76" y="52" fill="#38bdf8" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, Roboto, sans-serif" font-weight="700" font-size="10.5" letter-spacing="1.8">PEAK RESILIENCE</text>
+</svg>

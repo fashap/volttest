@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 72" fill="none">
+  <defs>
+    <!-- Background Icon Gradient -->
+    <linearGradient id="ls-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#6366f1" />
+      <stop offset="100%" stop-color="#4338ca" />
+    </linearGradient>
+    <!-- Inner Glow / Core Gradient -->
+    <linearGradient id="ls-core" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="100%" stop-color="#c7d2fe" />
+    </linearGradient>
+    <filter id="ls-shadow" x="-10%" y="-10%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#4f46e5" flood-opacity="0.35" />
+    </filter>
+  </defs>
+
+  <!-- App Icon Badge -->
+  <rect x="8" y="8" width="56" height="56" rx="16" fill="url(#ls-bg)" filter="url(#ls-shadow)" />
+  
+  <!-- Outer Tech Border Ring (Subtle) -->
+  <rect x="8" y="8" width="56" height="56" rx="16" stroke="#ffffff" stroke-width="1.2" stroke-opacity="0.2" />
+
+  <!-- Geometric 6 & Velocity Wings (Fused k6 + Locust) -->
+  <g transform="translate(18, 18)">
+    <!-- Antenna/Sensor Wings -->
+    <path d="M12 8 L8 3 M24 8 L28 3" stroke="#e0e7ff" stroke-width="2.2" stroke-linecap="round" />
+    <circle cx="8" cy="3" r="1.5" fill="#ffffff" />
+    <circle cx="28" cy="3" r="1.5" fill="#ffffff" />
+    
+    <!-- Cyber Hex-Torso forming '6' -->
+    <path d="M22 9 L14 9 L10 16 L10 24 L14 30 L22 30 L26 24 L26 18 L14 18" stroke="url(#ls-core)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+    
+    <!-- Central Pulse Dot -->
+    <circle cx="18" cy="24" r="2.2" fill="#38bdf8" />
+  </g>
+
+  <!-- Brand Typography -->
+  <text x="76" y="34" fill="#ffffff" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, Roboto, sans-serif" font-weight="800" font-size="22" letter-spacing="-0.6">LocuSix</text>
+  <text x="76" y="52" fill="#818cf8" font-family="-apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, Roboto, sans-serif" font-weight="700" font-size="10.5" letter-spacing="1.8">UNIFIED VELOCITY</text>
+</svg>
