@@ -34,7 +34,7 @@ export class ClusterService {
       id: 'node-master',
       name: 'VoltTest Master Node',
       host: '127.0.0.1',
-      port: 3001,
+      port: 3002,
       region: 'Local Host',
       status: 'online',
       cpuPercent: 22,

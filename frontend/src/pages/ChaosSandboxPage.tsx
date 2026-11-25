@@ -143,7 +143,7 @@ export const ChaosSandboxPage: React.FC = () => {
   };
 
   const handleCopyCurl = (ep: MockEndpoint) => {
-    const curl = `curl -X ${ep.method} "http://localhost:3001/api/mock${ep.path}" -H "Content-Type: application/json"`;
+    const curl = `curl -X ${ep.method} "http://localhost:3002/api/mock${ep.path}" -H "Content-Type: application/json"`;
     navigator.clipboard.writeText(curl);
     setCopiedId(ep.id);
     setTimeout(() => setCopiedId(null), 1500);
@@ -152,7 +152,7 @@ export const ChaosSandboxPage: React.FC = () => {
   const handlePingTest = async (ep: MockEndpoint) => {
     const start = Date.now();
     try {
-      const res = await fetch(`http://localhost:3001/api/mock${ep.path}`, {
+      const res = await fetch(`/api/mock${ep.path}`, {
         method: ep.method,
         headers: { 'Content-Type': 'application/json' },
       });
@@ -336,7 +336,7 @@ export const ChaosSandboxPage: React.FC = () => {
               </h2>
             </div>
             <p className="text-xs text-slate-400 mt-0.5">
-              Gunakan URL lokal <code className="text-cyan-300 font-mono">http://localhost:3001/api/mock/...</code> pada skenario pengujian untuk isolasi total
+              Gunakan URL lokal <code className="text-cyan-300 font-mono">http://localhost:3002/api/mock/...</code> pada skenario pengujian untuk isolasi total
             </p>
           </div>
 
@@ -382,7 +382,7 @@ export const ChaosSandboxPage: React.FC = () => {
 
                 <div className="space-y-1">
                   <div className="text-xs font-mono text-cyan-300 bg-[#10131d] px-2.5 py-1.5 rounded-lg border border-[#232b3d] truncate">
-                    http://localhost:3001/api/mock{ep.path}
+                    http://localhost:3002/api/mock{ep.path}
                   </div>
                   <div className="flex items-center space-x-3 text-[11px] text-slate-400 font-mono pt-1">
                     <span>Status: <strong className="text-emerald-400">{ep.statusCode}</strong></span>

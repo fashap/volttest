@@ -164,7 +164,7 @@ export const SchedulerPage: React.FC<SchedulerPageProps> = ({
     }
   };
 
-  const webhookCurlSnippet = `curl -X POST http://localhost:3001/api/tests/trigger/${webhookScenarioId || '<scenarioId>'} \\
+  const webhookCurlSnippet = `curl -X POST http://localhost:3002/api/tests/trigger/${webhookScenarioId || '<scenarioId>'} \\
   -H "Content-Type: application/json" \\
   -d '{"caller": "CI/CD GitHub Actions"}'`;
 

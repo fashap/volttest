@@ -125,7 +125,7 @@ export const ClusterWorkersPage: React.FC = () => {
   };
 
   const dockerCommand =
-    'docker run -d --name volttest-worker -e MASTER_URL="http://192.168.1.5:3001" -e REGION="Jakarta" -p 4001:4001 volttest/worker-agent:latest';
+    'docker run -d --name volttest-worker -e MASTER_URL="http://192.168.1.5:3002" -e REGION="Jakarta" -p 4001:4001 volttest/worker-agent:latest';
 
   const handleCopyDocker = () => {
     navigator.clipboard.writeText(dockerCommand);

@@ -12,7 +12,7 @@ async function bootstrap() {
     credentials: true,
   });
 
-  const PORT = process.env.PORT || 3001;
+  const PORT = process.env.PORT || 3002;
   await app.listen(PORT);
   logger.log(`🚀 Load Testing Orchestrator Backend running on http://localhost:${PORT}`);
   logger.log(`🔌 WebSocket Gateway ready for live metrics`);
