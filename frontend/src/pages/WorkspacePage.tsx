@@ -872,9 +872,9 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
                       sla: { ...activeScenario.sla, maxAvgLatencyMs: val },
                     })
                   }
-                  className="w-full bg-[#141721] text-slate-200 border border-[#263045] font-mono rounded-l-lg px-2.5 py-1.5 focus:outline-none focus:border-brand-500"
+                  className="w-full bg-[#141721] text-slate-200 border border-[#263045] font-mono rounded-l-lg px-2.5 py-1.5 focus:outline-none focus:border-brand-500 text-xs"
                 />
-                <span className="bg-[#232b3f] text-slate-400 px-2 py-1.5 border border-l-0 border-[#263045] rounded-r-lg text-[10px]">
+                <span className="bg-[#232b3f] text-slate-400 px-2.5 py-1.5 border border-l-0 border-[#263045] rounded-r-lg text-xs font-mono font-medium">
                   ms
                 </span>
               </div>
@@ -892,9 +892,9 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
                       sla: { ...activeScenario.sla, maxP95LatencyMs: val },
                     })
                   }
-                  className="w-full bg-[#141721] text-slate-200 border border-[#263045] font-mono rounded-l-lg px-2.5 py-1.5 focus:outline-none focus:border-brand-500"
+                  className="w-full bg-[#141721] text-slate-200 border border-[#263045] font-mono rounded-l-lg px-2.5 py-1.5 focus:outline-none focus:border-brand-500 text-xs"
                 />
-                <span className="bg-[#232b3f] text-slate-400 px-2 py-1.5 border border-l-0 border-[#263045] rounded-r-lg text-[10px]">
+                <span className="bg-[#232b3f] text-slate-400 px-2.5 py-1.5 border border-l-0 border-[#263045] rounded-r-lg text-xs font-mono font-medium">
                   ms
                 </span>
               </div>
@@ -914,9 +914,9 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
                       sla: { ...activeScenario.sla, maxErrorRatePct: val },
                     })
                   }
-                  className="w-full bg-[#141721] text-slate-200 border border-[#263045] font-mono rounded-l-lg px-2.5 py-1.5 focus:outline-none focus:border-brand-500"
+                  className="w-full bg-[#141721] text-slate-200 border border-[#263045] font-mono rounded-l-lg px-2.5 py-1.5 focus:outline-none focus:border-brand-500 text-xs"
                 />
-                <span className="bg-[#232b3f] text-slate-400 px-2 py-1.5 border border-l-0 border-[#263045] rounded-r-lg text-[10px]">
+                <span className="bg-[#232b3f] text-slate-400 px-2.5 py-1.5 border border-l-0 border-[#263045] rounded-r-lg text-xs font-mono font-medium">
                   %
                 </span>
               </div>
@@ -935,9 +935,9 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
                       sla: { ...activeScenario.sla, circuitBreaker5xxPct: val },
                     })
                   }
-                  className="w-full bg-[#141721] text-rose-300 border border-rose-500/40 font-mono rounded-l-lg px-2.5 py-1.5 focus:outline-none focus:border-rose-500"
+                  className="w-full bg-[#141721] text-rose-300 border border-rose-500/40 font-mono rounded-l-lg px-2.5 py-1.5 focus:outline-none focus:border-rose-500 text-xs"
                 />
-                <span className="bg-[#232b3f] text-slate-400 px-2 py-1.5 border border-l-0 border-[#263045] rounded-r-lg text-[10px]">
+                <span className="bg-rose-950/30 text-rose-400 px-2.5 py-1.5 border border-l-0 border-rose-500/40 rounded-r-lg text-xs font-mono font-semibold">
                   %
                 </span>
               </div>
