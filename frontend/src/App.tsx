@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Sidebar } from './components/Sidebar';
 import { TopHeader } from './components/TopHeader';
 import { WorkspacePage } from './pages/WorkspacePage';
@@ -9,6 +9,8 @@ import { EnvironmentPage } from './pages/EnvironmentPage';
 import { SchedulerPage } from './pages/SchedulerPage';
 import { ChaosSandboxPage } from './pages/ChaosSandboxPage';
 import { ClusterWorkersPage } from './pages/ClusterWorkersPage';
+import { ScriptLibraryPage } from './pages/ScriptLibraryPage';
+import { IncidentReportPage } from './pages/IncidentReportPage';
 
 import {
   TestScenario,
@@ -87,9 +89,82 @@ const DEFAULT_SCENARIO: TestScenario = {
 
 export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<string>('workspace');
+  const [selectedIncidentId, setSelectedIncidentId] = useState<string | null>(null);
   const [scenarios, setScenarios] = useState<TestScenario[]>([DEFAULT_SCENARIO]);
-  const [activeScenario, setActiveScenario] = useState<TestScenario>(DEFAULT_SCENARIO);
+  const [activeScenario, setActiveScenarioState] = useState<TestScenario>(DEFAULT_SCENARIO);
   const [backendError, setBackendError] = useState<string | null>(null);
+  const [autoSaveStatus, setAutoSaveStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
+
+  const isHydratedRef = useRef(false);
+  const lastSavedJsonRef = useRef<string>('');
+  const activeScenarioRef = useRef<TestScenario>(DEFAULT_SCENARIO);
+  const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const DRAFT_STORAGE_KEY = 'volttest_scenario_drafts';
+  const ACTIVE_ID_STORAGE_KEY = 'volttest_active_scenario_id';
+
+  const readDraftsMap = (): Record<string, { scenario: TestScenario; savedAt: number }> => {
+    try {
+      const raw = localStorage.getItem(DRAFT_STORAGE_KEY);
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  };
+
+  const writeDraftToStorage = (scenario: TestScenario) => {
+    try {
+      localStorage.setItem(ACTIVE_ID_STORAGE_KEY, scenario.id);
+      const drafts = readDraftsMap();
+      drafts[scenario.id] = { scenario, savedAt: Date.now() };
+      localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(drafts));
+    } catch {
+      // ignore quota errors
+    }
+  };
+
+  const clearDraftFromStorage = (scenarioId: string) => {
+    try {
+      const drafts = readDraftsMap();
+      if (drafts[scenarioId]) {
+        delete drafts[scenarioId];
+        localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(drafts));
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  const serializeScenarioContent = (s: TestScenario) => {
+    const { updatedAt, createdAt, ...rest } = s;
+    return JSON.stringify(rest);
+  };
+
+  const setActiveScenario = useCallback((next: TestScenario) => {
+    const prev = activeScenarioRef.current;
+    if (prev && next.id !== prev.id && isHydratedRef.current) {
+      if (autoSaveTimerRef.current) {
+        clearTimeout(autoSaveTimerRef.current);
+        autoSaveTimerRef.current = null;
+        const prevToFlush = prev;
+        api.saveScenario(prevToFlush).then((saved) => {
+          clearDraftFromStorage(saved.id);
+          setScenarios((list) => list.map((s) => (s.id === saved.id ? saved : s)));
+        }).catch(() => {});
+      }
+      const drafts = readDraftsMap();
+      if (!drafts[next.id]) {
+        lastSavedJsonRef.current = serializeScenarioContent(next);
+      }
+    }
+    activeScenarioRef.current = next;
+    setActiveScenarioState(next);
+    try {
+      localStorage.setItem(ACTIVE_ID_STORAGE_KEY, next.id);
+    } catch {
+      // ignore
+    }
+  }, []);
 
   const [activeExecution, setActiveExecution] = useState<TestExecution | null>(null);
   const [metrics, setMetrics] = useState<MetricSnapshot[]>([]);
@@ -118,29 +193,126 @@ export const App: React.FC = () => {
     }
   }, [sidebarCollapsed]);
 
-  // Load scenarios & history on mount
+  // Load scenarios & history on mount (merging any unsynced local drafts & remembering active scenario)
   useEffect(() => {
     const initData = async () => {
+      const drafts = readDraftsMap();
+      const lastActiveId = (() => {
+        try {
+          return localStorage.getItem(ACTIVE_ID_STORAGE_KEY);
+        } catch {
+          return null;
+        }
+      })();
+
       try {
         const scenarioList = await api.getScenarios();
-        if (Array.isArray(scenarioList) && scenarioList.length > 0) {
-          setScenarios(scenarioList);
-          setActiveScenario(scenarioList[0]);
-          setBackendError(null);
-        } else {
-          setScenarios([DEFAULT_SCENARIO]);
-          setActiveScenario(DEFAULT_SCENARIO);
+        let mergedList: TestScenario[] =
+          Array.isArray(scenarioList) && scenarioList.length > 0
+            ? scenarioList
+            : [DEFAULT_SCENARIO];
+
+        const draftsToSync: TestScenario[] = [];
+        mergedList = mergedList.map((srv) => {
+          const draftEntry = drafts[srv.id];
+          if (draftEntry?.scenario) {
+            const srvTime = srv.updatedAt ? new Date(srv.updatedAt).getTime() : 0;
+            if (draftEntry.savedAt > srvTime) {
+              draftsToSync.push(draftEntry.scenario);
+              return draftEntry.scenario;
+            }
+          }
+          return srv;
+        });
+
+        const selected =
+          (lastActiveId && mergedList.find((s) => s.id === lastActiveId)) ||
+          mergedList[0];
+
+        setScenarios(mergedList);
+        activeScenarioRef.current = selected;
+        setActiveScenarioState(selected);
+        lastSavedJsonRef.current = serializeScenarioContent(selected);
+        isHydratedRef.current = true;
+        setBackendError(null);
+
+        // Silently sync any newer local drafts back to backend disk storage
+        for (const d of draftsToSync) {
+          api.saveScenario(d).then((saved) => {
+            clearDraftFromStorage(saved.id);
+            if (activeScenarioRef.current.id === saved.id) {
+              lastSavedJsonRef.current = serializeScenarioContent(saved);
+            }
+          }).catch(() => {});
         }
 
         const hist = await api.getHistory();
         setExecutionHistory(hist);
       } catch (err: any) {
-        console.warn('Backend API connection note (using default fallback scenario):', err.message);
+        console.warn('Backend API connection note (using local draft/default fallback scenario):', err.message);
+        const draftValues = Object.values(drafts).map((d) => d.scenario);
+        const fallbackList = draftValues.length > 0 ? draftValues : [DEFAULT_SCENARIO];
+        const selected =
+          (lastActiveId && fallbackList.find((s) => s.id === lastActiveId)) ||
+          fallbackList[0];
+        setScenarios(fallbackList);
+        activeScenarioRef.current = selected;
+        setActiveScenarioState(selected);
+        lastSavedJsonRef.current = serializeScenarioContent(selected);
+        isHydratedRef.current = true;
         setBackendError('Backend API (Port 3002) sedang memuat atau belum terhubung. Menggunakan mode skenario lokal.');
       }
     };
     initData();
   }, []);
+
+  // Immediate localStorage draft backup + debounced backend auto-save on every scenario edit
+  useEffect(() => {
+    if (!isHydratedRef.current || !activeScenario) return;
+
+    const currentJson = serializeScenarioContent(activeScenario);
+    if (currentJson === lastSavedJsonRef.current) return;
+
+    // 1. Immediately keep localStorage draft & scenario dropdown in sync so even instant refresh preserves all steps/payloads
+    writeDraftToStorage(activeScenario);
+    setScenarios((prev) =>
+      prev.map((s) => (s.id === activeScenario.id ? activeScenario : s)),
+    );
+
+    // 2. Debounce auto-save to backend (saved_scenarios.json)
+    if (autoSaveTimerRef.current) {
+      clearTimeout(autoSaveTimerRef.current);
+    }
+
+    const snapshotToSave = activeScenario;
+    const snapshotJson = currentJson;
+    setAutoSaveStatus('saving');
+
+    autoSaveTimerRef.current = setTimeout(async () => {
+      try {
+        const saved = await api.saveScenario(snapshotToSave);
+        lastSavedJsonRef.current = serializeScenarioContent(saved);
+        clearDraftFromStorage(saved.id);
+        setScenarios((prev) =>
+          prev.map((s) =>
+            s.id === saved.id && serializeScenarioContent(activeScenarioRef.current) === snapshotJson
+              ? saved
+              : s,
+          ),
+        );
+        setAutoSaveStatus('saved');
+      } catch {
+        // Draft remains safely stored in localStorage
+        setAutoSaveStatus('idle');
+      }
+    }, 800);
+
+    return () => {
+      if (autoSaveTimerRef.current) {
+        clearTimeout(autoSaveTimerRef.current);
+      }
+    };
+  }, [activeScenario]);
 
   // Setup WebSocket listeners
   useEffect(() => {
@@ -156,10 +328,13 @@ export const App: React.FC = () => {
         if (!prev) return prev;
         const newTotalReq = prev.totalRequests + data.rps;
         const newPeakRps = Math.max(prev.peakRps, data.rps);
+        const hasValidLat = data.rps > 0 && ((data.latency?.p95 || 0) > 0 || (data.latency?.avg || 0) > 0);
         return {
           ...prev,
           totalRequests: newTotalReq,
           peakRps: newPeakRps,
+          avgLatencyMs: hasValidLat ? data.latency.avg : prev.avgLatencyMs,
+          p95LatencyMs: hasValidLat ? data.latency.p95 : prev.p95LatencyMs,
         };
       });
     });
@@ -168,11 +343,24 @@ export const App: React.FC = () => {
       console.log('Test status changed:', data);
       setActiveExecution((prev) => {
         if (!prev) return prev;
-        return { ...prev, status: data.status };
+        return {
+          ...prev,
+          status: data.status,
+          ...(data.details?.breakpointVerdict ? { breakpointVerdict: data.details.breakpointVerdict } : {}),
+          ...(data.details?.endpointStats ? { endpointStats: data.details.endpointStats } : {}),
+          ...(data.details?.aggregatedStats ? { aggregatedStats: data.details.aggregatedStats } : {}),
+          ...(typeof data.details?.avgLatencyMs === 'number' ? { avgLatencyMs: data.details.avgLatencyMs } : {}),
+          ...(typeof data.details?.p95LatencyMs === 'number' ? { p95LatencyMs: data.details.p95LatencyMs } : {}),
+        };
       });
 
-      if (data.status === 'finished' || data.status === 'aborted') {
-        // Refresh history
+      if (data.status === 'finished' || data.status === 'aborted' || data.status === 'failed') {
+        // Refresh full execution summary & history
+        api.getExecutionById(data.executionId)
+          .then((fullExec) => {
+            setActiveExecution((prev) => (prev && prev.id === fullExec.id ? fullExec : prev));
+          })
+          .catch(() => {});
         api.getHistory().then(setExecutionHistory).catch(console.error);
       }
     });
@@ -206,7 +394,7 @@ export const App: React.FC = () => {
     };
   }, []);
 
-  // Launch test handler
+  // Launch test handler (auto-saves scenario first so tested endpoints/payloads are always persisted)
   const handleLaunchTest = async (scenarioToRun: TestScenario) => {
     setIsLaunching(true);
     setMetrics([]);
@@ -214,6 +402,16 @@ export const App: React.FC = () => {
     setRawConsoleLogs([]);
 
     try {
+      if (autoSaveTimerRef.current) {
+        clearTimeout(autoSaveTimerRef.current);
+      }
+      api.saveScenario(scenarioToRun).then((saved) => {
+        lastSavedJsonRef.current = serializeScenarioContent(saved);
+        clearDraftFromStorage(saved.id);
+        setScenarios((prev) => prev.map((s) => (s.id === saved.id ? saved : s)));
+        setAutoSaveStatus('saved');
+      }).catch(() => {});
+
       const execution = await api.startTest(scenarioToRun);
       setActiveExecution(execution);
       setActiveTab('monitoring'); // Automatically transition to live monitoring
@@ -240,7 +438,12 @@ export const App: React.FC = () => {
   // Save scenario handler
   const handleSaveScenario = async (scenarioToSave: TestScenario) => {
     try {
+      if (autoSaveTimerRef.current) {
+        clearTimeout(autoSaveTimerRef.current);
+      }
       const saved = await api.saveScenario(scenarioToSave);
+      lastSavedJsonRef.current = serializeScenarioContent(saved);
+      clearDraftFromStorage(saved.id);
       setScenarios((prev) => {
         const exists = prev.some((s) => s.id === saved.id);
         if (exists) {
@@ -249,6 +452,7 @@ export const App: React.FC = () => {
         return [saved, ...prev];
       });
       setActiveScenario(saved);
+      setAutoSaveStatus('saved');
       return saved;
     } catch (err: any) {
       alert(`Error saving scenario: ${err.message}`);
@@ -259,8 +463,10 @@ export const App: React.FC = () => {
   const handleCreateScenario = async (newScenarioData: Omit<TestScenario, 'id' | 'createdAt' | 'updatedAt'>) => {
     try {
       const created = await api.createScenario(newScenarioData);
+      lastSavedJsonRef.current = serializeScenarioContent(created);
       setScenarios((prev) => [created, ...prev]);
       setActiveScenario(created);
+      setAutoSaveStatus('saved');
       return created;
     } catch (err: any) {
       alert(`Error creating scenario: ${err.message}`);
@@ -271,9 +477,11 @@ export const App: React.FC = () => {
   const handleDeleteScenario = async (scenarioId: string) => {
     try {
       await api.deleteScenario(scenarioId);
+      clearDraftFromStorage(scenarioId);
       setScenarios((prev) => {
         const remaining = prev.filter((s) => s.id !== scenarioId);
         if (activeScenario?.id === scenarioId && remaining.length > 0) {
+          lastSavedJsonRef.current = serializeScenarioContent(remaining[0]);
           setActiveScenario(remaining[0]);
         }
         return remaining;
@@ -284,6 +492,24 @@ export const App: React.FC = () => {
   };
 
   const isRunning = activeExecution?.status === 'running';
+  const configuredMinRps = (() => {
+    try {
+      const saved = localStorage.getItem('volttest_incident_min_rps');
+      if (saved !== null) {
+        const parsed = Number(saved);
+        if (Number.isFinite(parsed) && parsed >= 0) return parsed;
+      }
+    } catch {
+      // ignore
+    }
+    return 0;
+  })();
+  const incidentCount = executionHistory.filter(
+    (e) =>
+      !e.slaPassed ||
+      e.errorRatePct > 0 ||
+      (configuredMinRps > 0 && e.targetVUs >= 20 && e.peakRps > 0 && e.peakRps < configuredMinRps),
+  ).length;
 
   return (
     <div className="min-h-screen bg-[#141721] text-slate-200 flex flex-row font-sans">
@@ -297,6 +523,7 @@ export const App: React.FC = () => {
         setIsCollapsed={setSidebarCollapsed}
         mobileOpen={mobileMenuOpen}
         setMobileOpen={setMobileMenuOpen}
+        incidentCount={incidentCount}
       />
 
       <div className="flex-1 flex flex-col min-w-0 min-h-screen">
@@ -351,6 +578,28 @@ export const App: React.FC = () => {
             onDeleteScenario={handleDeleteScenario}
             onLaunchTest={handleLaunchTest}
             isLaunching={isLaunching}
+            autoSaveStatus={autoSaveStatus}
+          />
+        )}
+
+        {activeTab === 'scripts' && (
+          <ScriptLibraryPage
+            activeScenario={activeScenario}
+            onLoadToWorkspace={(loadedScenario) => {
+              setScenarios((prev) => {
+                const exists = prev.some((s) => s.id === loadedScenario.id);
+                return exists
+                  ? prev.map((s) => (s.id === loadedScenario.id ? loadedScenario : s))
+                  : [loadedScenario, ...prev];
+              });
+              setActiveScenario(loadedScenario);
+              setActiveTab('workspace');
+            }}
+            onLaunchScript={(scriptScenario) => {
+              setActiveScenario(scriptScenario);
+              handleLaunchTest(scriptScenario);
+            }}
+            isLaunching={isLaunching}
           />
         )}
 
@@ -362,6 +611,17 @@ export const App: React.FC = () => {
             onAbortTest={handleAbortTest}
             isAborting={isAborting}
             scenario={activeScenario}
+            onOpenIncidentReport={(executionId) => {
+              if (executionId) setSelectedIncidentId(executionId);
+              setActiveTab('reports');
+            }}
+          />
+        )}
+
+        {activeTab === 'reports' && (
+          <IncidentReportPage
+            initialExecutionId={selectedIncidentId}
+            history={executionHistory}
           />
         )}
 

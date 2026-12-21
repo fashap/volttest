@@ -152,12 +152,26 @@ div[_echarts_instance_] ~ div[style*="position: absolute"] {
   body.print-theme-light [class*="bg-[#1a2030]"],
   body.print-theme-light [class*="bg-[#181d2a]"],
   body.print-theme-light [class*="bg-[#141721]"],
+  body.print-theme-light [class*="bg-[#141723]"],
   body.print-theme-light [class*="bg-[#141824]"],
-  body.print-theme-light [class*="bg-[#121622]"] {
+  body.print-theme-light [class*="bg-[#121622]"],
+  body.print-theme-light [class*="bg-[#151c2d]"],
+  body.print-theme-light [class*="bg-[#1e1724]"],
+  body.print-theme-light [class*="bg-[#101420]"],
+  body.print-theme-light [class*="bg-[#121826]"],
+  body.print-theme-light [class*="bg-[#182133]"] {
     background-color: #ffffff !important;
     border: 1px solid #cbd5e1 !important;
     color: #0f172a !important;
     box-shadow: none !important;
+  }
+
+  body.print-theme-light .diagnostic-grid {
+    background-color: #f8fafc !important;
+  }
+
+  body.print-theme-light [class*="bg-[#1e2536]"] {
+    background-color: #e2e8f0 !important;
   }
 
   /* Table card header in light mode (clean light header) */
@@ -277,22 +291,79 @@ div[_echarts_instance_] ~ div[style*="position: absolute"] {
   body.print-theme-light [class*="border-[#2a3348]"],
   body.print-theme-light [class*="border-[#263045]"],
   body.print-theme-light [class*="border-[#2c344a]"],
-  body.print-theme-light [class*="border-[#34405d]"] {
+  body.print-theme-light [class*="border-[#34405d]"],
+  body.print-theme-light [class*="border-[#263148]"],
+  body.print-theme-light [class*="border-[#2a354c]"],
+  body.print-theme-light [class*="border-[#232b3d]"],
+  body.print-theme-light [class*="border-[#2b3a56]"],
+  body.print-theme-light [class*="border-white/10"] {
     border-color: #cbd5e1 !important;
   }
 
-  /* Badges & metric chips in light theme */
+  /* Badges, status cards & metric chips in light theme */
   body.print-theme-light .bg-slate-800,
-  body.print-theme-light [class*="bg-slate-800/"] {
+  body.print-theme-light [class*="bg-slate-800/"],
+  body.print-theme-light [class*="bg-slate-500/"] {
     background-color: #f1f5f9 !important;
     border-color: #cbd5e1 !important;
     color: #1e293b !important;
   }
 
-  body.print-theme-light [class*="bg-emerald-500/10"] {
+  body.print-theme-light [class*="bg-emerald-500/"],
+  body.print-theme-light [class*="bg-emerald-950/"] {
     background-color: #ecfdf5 !important;
     border-color: #a7f3d0 !important;
     color: #065f46 !important;
+  }
+
+  body.print-theme-light [class*="bg-rose-500/"],
+  body.print-theme-light [class*="bg-rose-950/"] {
+    background-color: #fef2f2 !important;
+    border-color: #fecdd3 !important;
+    color: #9f1239 !important;
+  }
+
+  body.print-theme-light [class*="bg-amber-500/"],
+  body.print-theme-light [class*="bg-amber-950/"] {
+    background-color: #fffbeb !important;
+    border-color: #fde68a !important;
+    color: #92400e !important;
+  }
+
+  body.print-theme-light [class*="bg-cyan-500/"],
+  body.print-theme-light [class*="bg-brand-500/"],
+  body.print-theme-light [class*="bg-indigo-500/"] {
+    background-color: #eef2ff !important;
+    border-color: #c7d2fe !important;
+    color: #3730a3 !important;
+  }
+
+  /* Ensure colored text remains crisp & readable on white/pastel in light mode */
+  body.print-theme-light .text-cyan-300,
+  body.print-theme-light .text-cyan-400 {
+    color: #0e7490 !important;
+  }
+
+  body.print-theme-light .text-emerald-300,
+  body.print-theme-light .text-emerald-400 {
+    color: #047857 !important;
+  }
+
+  body.print-theme-light .text-rose-300,
+  body.print-theme-light .text-rose-400 {
+    color: #be123c !important;
+  }
+
+  body.print-theme-light .text-amber-300,
+  body.print-theme-light .text-amber-400 {
+    color: #b45309 !important;
+  }
+
+  body.print-theme-light .text-brand-300,
+  body.print-theme-light .text-brand-400,
+  body.print-theme-light .text-indigo-400,
+  body.print-theme-light .text-purple-400 {
+    color: #4338ca !important;
   }
 
   /* ==================================================== */

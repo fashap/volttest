@@ -8,6 +8,8 @@ import { TelegramModule } from './modules/telegram/telegram.module';
 import { SchedulerModule } from './modules/scheduler/scheduler.module';
 import { ChaosModule } from './modules/chaos/chaos.module';
 import { ClusterModule } from './modules/cluster/cluster.module';
+import { ScriptLibraryModule } from './modules/scripts/script-library.module';
+import { ReportsModule } from './modules/reports/reports.module';
 
 @Module({
   imports: [
@@ -20,6 +22,8 @@ import { ClusterModule } from './modules/cluster/cluster.module';
     SchedulerModule,
     ChaosModule,
     ClusterModule,
+    ScriptLibraryModule,
+    ReportsModule,
   ],
 })
 export class AppModule {}

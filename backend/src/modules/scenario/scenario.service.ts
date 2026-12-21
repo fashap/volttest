@@ -3,6 +3,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { v4 as uuidv4 } from 'uuid';
 import { TestScenario } from '../../common/types';
+import { ScriptLibraryService } from '../scripts/script-library.service';
 
 @Injectable()
 export class ScenarioService {
@@ -10,7 +11,7 @@ export class ScenarioService {
   private scenarios: TestScenario[] = [];
   private readonly storageFilePath = path.resolve(process.cwd(), 'temp_runs', 'saved_scenarios.json');
 
-  constructor() {
+  constructor(private readonly scriptLibrary: ScriptLibraryService) {
     this.loadScenarios();
   }
 
@@ -188,12 +189,28 @@ export class ScenarioService {
     };
     this.scenarios.unshift(newScenario);
     this.persistScenarios();
+    this.scriptLibrary.upsertFromScenario(newScenario, 'created');
     return newScenario;
   }
 
   update(id: string, updates: Partial<TestScenario>): TestScenario | null {
     const index = this.scenarios.findIndex((s) => s.id === id);
-    if (index === -1) return null;
+    if (index === -1) {
+      // Upsert if client had a local draft scenario not yet persisted on disk
+      if (updates.name && Array.isArray(updates.steps)) {
+        const upserted: TestScenario = {
+          ...(updates as TestScenario),
+          id,
+          createdAt: updates.createdAt || new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        };
+        this.scenarios.unshift(upserted);
+        this.persistScenarios();
+        this.scriptLibrary.upsertFromScenario(upserted, 'created');
+        return upserted;
+      }
+      return null;
+    }
 
     this.scenarios[index] = {
       ...this.scenarios[index],
@@ -201,6 +218,7 @@ export class ScenarioService {
       updatedAt: new Date().toISOString(),
     };
     this.persistScenarios();
+    this.scriptLibrary.upsertFromScenario(this.scenarios[index], 'created');
     return this.scenarios[index];
   }
 

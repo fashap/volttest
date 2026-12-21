@@ -215,19 +215,19 @@ export const PerformanceDiagnosticCard: React.FC<PerformanceDiagnosticCardProps>
   }
 
   return (
-    <div className="bg-[#1a2030] rounded-2xl border border-[#2a3348] overflow-hidden space-y-0">
+    <div className="bg-[#1a2030] rounded-2xl border border-[#2a3348] overflow-hidden space-y-0 break-inside-avoid print-avoid-break shadow-lg report-card">
       {/* Header */}
-      <div className="p-4 sm:p-5 border-b border-[#263045] bg-[#161c2b] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="table-card-header p-4 sm:p-5 border-b border-[#263045] bg-[#161c2b] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center space-x-2.5">
-          <div className="w-8 h-8 rounded-xl bg-indigo-500/20 border border-indigo-500/40 flex items-center justify-center text-indigo-400">
+          <div className="w-8 h-8 rounded-xl bg-indigo-500/20 border border-indigo-500/40 flex items-center justify-center text-indigo-400 shrink-0">
             <Sparkles className="w-4 h-4" />
           </div>
           <div>
-            <div className="flex items-center space-x-2">
+            <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-sm sm:text-base font-bold text-white tracking-tight">
                 AI &amp; Heuristic Performance Diagnostics
               </h2>
-              <span className="text-[10px] font-bold font-mono px-2 py-0.5 rounded bg-brand-500/20 text-brand-300 border border-brand-500/30">
+              <span className="text-[10px] font-bold font-mono px-2 py-0.5 rounded bg-brand-500/20 text-brand-300 border border-brand-500/30 whitespace-nowrap shrink-0">
                 PRO INSIGHTS
               </span>
             </div>
@@ -238,8 +238,8 @@ export const PerformanceDiagnosticCard: React.FC<PerformanceDiagnosticCardProps>
         </div>
 
         {/* Health Score Pill */}
-        <div className="flex items-center space-x-3 bg-[#121622] px-3.5 py-2 rounded-xl border border-[#263045] self-start sm:self-auto">
-          <div className="text-right">
+        <div className="flex items-center space-x-3 bg-[#121622] px-3.5 py-2 rounded-xl border border-[#263045] self-start sm:self-auto shrink-0">
+          <div className="text-right whitespace-nowrap">
             <span className="text-[10px] uppercase font-bold text-slate-400 block tracking-wider">
               Health Score
             </span>
@@ -247,14 +247,14 @@ export const PerformanceDiagnosticCard: React.FC<PerformanceDiagnosticCardProps>
               {score}/100 Point
             </span>
           </div>
-          <div className={`px-2.5 py-1 rounded-lg text-xs font-black font-mono border ${gradeColor}`}>
+          <div className={`px-2.5 py-1 rounded-lg text-xs font-black font-mono border whitespace-nowrap ${gradeColor}`}>
             GRADE {grade} • {gradeText}
           </div>
         </div>
       </div>
 
       {/* Diagnostic Findings Grid */}
-      <div className="p-4 sm:p-5 grid grid-cols-1 md:grid-cols-3 gap-3.5 bg-[#141723]">
+      <div className="diagnostic-grid p-4 sm:p-5 grid grid-cols-1 md:grid-cols-3 print:grid-cols-1 gap-3.5 bg-[#141723]">
         {/* Card 1: Throughput Saturation */}
         <div
           className={`p-3.5 rounded-xl border transition-all ${
@@ -270,7 +270,7 @@ export const PerformanceDiagnosticCard: React.FC<PerformanceDiagnosticCardProps>
               <TrendingUp className="w-4 h-4 text-emerald-400 shrink-0" />
             )}
             <h3
-              className={`text-xs font-bold truncate ${
+              className={`text-xs font-bold leading-snug ${
                 throughputInsight.isWarning ? 'text-amber-300' : 'text-slate-200'
               }`}
             >
@@ -297,7 +297,7 @@ export const PerformanceDiagnosticCard: React.FC<PerformanceDiagnosticCardProps>
               <Activity className="w-4 h-4 text-cyan-400 shrink-0" />
             )}
             <h3
-              className={`text-xs font-bold truncate ${
+              className={`text-xs font-bold leading-snug ${
                 tailInsight.isWarning ? 'text-amber-300' : 'text-slate-200'
               }`}
             >
@@ -324,7 +324,7 @@ export const PerformanceDiagnosticCard: React.FC<PerformanceDiagnosticCardProps>
               <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
             )}
             <h3
-              className={`text-xs font-bold truncate ${
+              className={`text-xs font-bold leading-snug ${
                 errorInsight.isCritical ? 'text-rose-300' : 'text-slate-200'
               }`}
             >

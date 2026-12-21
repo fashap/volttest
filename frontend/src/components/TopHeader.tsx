@@ -12,6 +12,8 @@ import {
   Layers,
   Flame,
   Globe,
+  FileCode2,
+  ShieldAlert,
 } from 'lucide-react';
 
 interface TopHeaderProps {
@@ -27,7 +29,9 @@ interface TopHeaderProps {
 
 const TAB_METADATA: Record<string, { label: string; icon: React.ComponentType<{ className?: string }> }> = {
   workspace: { label: 'Workspace & Scenario', icon: Gauge },
+  scripts: { label: 'Script Library & Saved Scenarios', icon: FileCode2 },
   monitoring: { label: 'Live Telemetry & Monitoring', icon: Activity },
+  reports: { label: 'SLA Breach & Incident Analyzer', icon: ShieldAlert },
   logs: { label: 'Log & Debugger', icon: Terminal },
   benchmark: { label: 'A/B Benchmark Comparison', icon: GitCompare },
   chaos: { label: 'Chaos Engineering & Sandbox', icon: Flame },

@@ -19,6 +19,8 @@ import {
   Moon,
   Sun,
   ChevronDown,
+  Copy,
+  Check,
 } from 'lucide-react';
 import volttestIcon from '../assets/volttest-icon.png';
 import { MetricSnapshot, TestExecution, TestScenario } from '../types';
@@ -38,6 +40,7 @@ interface MonitoringPageProps {
   onAbortTest: () => void;
   isAborting: boolean;
   scenario: TestScenario | null;
+  onOpenIncidentReport?: (executionId?: string) => void;
 }
 
 export const MonitoringPage: React.FC<MonitoringPageProps> = ({
@@ -47,6 +50,7 @@ export const MonitoringPage: React.FC<MonitoringPageProps> = ({
   onAbortTest,
   isAborting,
   scenario,
+  onOpenIncidentReport,
 }) => {
   const chartRpsRef = useRef<HTMLDivElement>(null);
   const chartVuRef = useRef<HTMLDivElement>(null);
@@ -64,6 +68,7 @@ export const MonitoringPage: React.FC<MonitoringPageProps> = ({
   const [viewMode, setViewMode] = useState<'dashboard' | 'report'>('dashboard');
   const [isSendingTelegram, setIsSendingTelegram] = useState(false);
   const [telegramToast, setTelegramToast] = useState<{ message: string; success: boolean } | null>(null);
+  const [copiedEndpointKey, setCopiedEndpointKey] = useState<string | null>(null);
 
   // PDF Export Theme Dropdown
   const [pdfDropdownOpen, setPdfDropdownOpen] = useState(false);
@@ -349,7 +354,10 @@ export const MonitoringPage: React.FC<MonitoringPageProps> = ({
           type: 'line',
           smooth: true,
           showSymbol: false,
-          data: metrics.map((m) => m.latency.avg),
+          connectNulls: true,
+          data: metrics.map((m) =>
+            m.rps === 0 && m.latency.avg === 0 && m.latency.p95 === 0 ? null : m.latency.avg,
+          ),
           itemStyle: { color: '#f59e0b' },
         },
         {
@@ -357,7 +365,10 @@ export const MonitoringPage: React.FC<MonitoringPageProps> = ({
           type: 'line',
           smooth: true,
           showSymbol: false,
-          data: metrics.map((m) => m.latency.p90),
+          connectNulls: true,
+          data: metrics.map((m) =>
+            m.rps === 0 && m.latency.avg === 0 && m.latency.p95 === 0 ? null : m.latency.p90,
+          ),
           itemStyle: { color: '#fb923c' },
         },
         {
@@ -365,7 +376,10 @@ export const MonitoringPage: React.FC<MonitoringPageProps> = ({
           type: 'line',
           smooth: true,
           showSymbol: false,
-          data: metrics.map((m) => m.latency.p95),
+          connectNulls: true,
+          data: metrics.map((m) =>
+            m.rps === 0 && m.latency.avg === 0 && m.latency.p95 === 0 ? null : m.latency.p95,
+          ),
           itemStyle: { color: '#f43f5e' },
         },
         {
@@ -373,7 +387,10 @@ export const MonitoringPage: React.FC<MonitoringPageProps> = ({
           type: 'line',
           smooth: true,
           showSymbol: false,
-          data: metrics.map((m) => m.latency.p99),
+          connectNulls: true,
+          data: metrics.map((m) =>
+            m.rps === 0 && m.latency.avg === 0 && m.latency.p95 === 0 ? null : m.latency.p99,
+          ),
           itemStyle: { color: '#ec4899' },
         },
         {
@@ -381,7 +398,10 @@ export const MonitoringPage: React.FC<MonitoringPageProps> = ({
           type: 'line',
           smooth: true,
           showSymbol: false,
-          data: metrics.map((m) => m.latency.min),
+          connectNulls: true,
+          data: metrics.map((m) =>
+            m.rps === 0 && m.latency.avg === 0 && m.latency.p95 === 0 ? null : m.latency.min,
+          ),
           itemStyle: { color: '#10b981' },
         },
         {
@@ -389,7 +409,10 @@ export const MonitoringPage: React.FC<MonitoringPageProps> = ({
           type: 'line',
           smooth: true,
           showSymbol: false,
-          data: metrics.map((m) => m.latency.max),
+          connectNulls: true,
+          data: metrics.map((m) =>
+            m.rps === 0 && m.latency.avg === 0 && m.latency.p95 === 0 ? null : m.latency.max,
+          ),
           itemStyle: { color: '#ef4444' },
         },
       ],
@@ -552,38 +575,77 @@ export const MonitoringPage: React.FC<MonitoringPageProps> = ({
   const overallRps = Number((totalRequests / durationSec).toFixed(2));
   const overallFailPerSec = Number((totalFailures / durationSec).toFixed(2));
   const overallErrorRate =
+    totalFailures === 0
+      ? 0
+      : totalRequests > 0
+        ? Math.max(0.01, Number(((totalFailures / totalRequests) * 100).toFixed(2)))
+        : 100;
+  const rawSuccessRate =
     totalRequests > 0
-      ? Number(((totalFailures / totalRequests) * 100).toFixed(2))
+      ? Math.max(0, ((totalRequests - totalFailures) / totalRequests) * 100)
+      : totalFailures > 0
+        ? 0
+        : 100;
+  const successRateDisplay =
+    totalFailures === 0
+      ? '100%'
+      : `${Math.min(99.99, Math.floor(rawSuccessRate * 100) / 100).toFixed(2)}%`;
+
+  const latestLatencyMetric =
+    [...metrics].reverse().find((m) => m.rps > 0 && (m.latency.p95 > 0 || m.latency.avg > 0)) ||
+    latestMetric;
+
+  const aggBackend = activeExecution?.aggregatedStats;
+  const nonZeroLatSnaps = metrics.filter(
+    (m) => m.rps > 0 && ((m.latency?.p95 || 0) > 0 || (m.latency?.avg || 0) > 0),
+  );
+  const snapRpsSum = nonZeroLatSnaps.reduce((s, m) => s + Math.max(1, m.rps), 0);
+  const weightedSnapAvg = (picker: (m: MetricSnapshot) => number) =>
+    nonZeroLatSnaps.length > 0 && snapRpsSum > 0
+      ? Math.round(
+          nonZeroLatSnaps.reduce((s, m) => s + picker(m) * Math.max(1, m.rps), 0) / snapRpsSum,
+        )
       : 0;
 
-  const overallAvgLatency =
-    latestMetric?.latency.avg || activeExecution?.avgLatencyMs || 0;
-  const overallP90 =
-    latestMetric?.latency.p90 || Math.round(overallAvgLatency * 1.15);
-  const overallP95 =
-    latestMetric?.latency.p95 ||
-    activeExecution?.p95LatencyMs ||
-    Math.round(overallAvgLatency * 1.25);
-  const overallP99 =
-    latestMetric?.latency.p99 || Math.round(overallAvgLatency * 1.5);
-  const overallMin =
-    latestMetric?.latency.min ||
-    (overallAvgLatency > 0 ? Math.round(overallAvgLatency * 0.4) : 0);
-  const overallMax =
-    latestMetric?.latency.max ||
-    (overallAvgLatency > 0 ? Math.round(overallAvgLatency * 2.2) : 0);
-  const overallMedian =
-    (latestMetric?.latency as any)?.median ||
-    (overallAvgLatency > 0
-      ? Math.round((overallAvgLatency + overallP90) / 2)
-      : 0);
-  const overallAvgSize =
-    latestMetric?.throughput_kb && totalRequests > 0
-      ? Math.round((latestMetric.throughput_kb * 1024) / totalRequests)
-      : 1170;
+  const minSnapValues = nonZeroLatSnaps
+    .map((m) => m.latency.min || m.latency.avg)
+    .filter((v) => v > 0);
+  const maxSnapValues = nonZeroLatSnaps
+    .map((m) => m.latency.max || m.latency.p99 || m.latency.p95)
+    .filter((v) => v > 0);
 
-  // Derive configured or active steps
-  const steps =
+  const totalThroughputBytes = metrics.reduce((s, m) => s + (m.throughput_kb || 0) * 1024, 0);
+
+  const overallAvgLatency =
+    aggBackend?.avg ??
+    (weightedSnapAvg((m) => m.latency.avg) || activeExecution?.avgLatencyMs || latestLatencyMetric?.latency.avg || 0);
+  const overallP90 =
+    aggBackend?.p90 ??
+    (weightedSnapAvg((m) => m.latency.p90) || Math.round(overallAvgLatency * 1.15));
+  const overallP95 =
+    aggBackend?.p95 ??
+    (weightedSnapAvg((m) => m.latency.p95) || activeExecution?.p95LatencyMs || Math.round(overallAvgLatency * 1.25));
+  const overallP99 =
+    aggBackend?.p99 ??
+    (weightedSnapAvg((m) => m.latency.p99) || Math.round(overallAvgLatency * 1.5));
+  const overallMin =
+    aggBackend?.min ??
+    (minSnapValues.length > 0 ? Math.min(...minSnapValues) : overallAvgLatency > 0 ? Math.round(overallAvgLatency * 0.4) : 0);
+  const overallMax =
+    aggBackend?.max ??
+    (maxSnapValues.length > 0 ? Math.max(...maxSnapValues) : overallAvgLatency > 0 ? Math.round(overallAvgLatency * 2.2) : 0);
+  const overallMedian =
+    aggBackend?.median ??
+    (weightedSnapAvg((m) => (m.latency as any)?.median || m.latency.avg) || overallAvgLatency);
+  const overallAvgSize =
+    aggBackend && aggBackend.avgSizeBytes > 0
+      ? aggBackend.avgSizeBytes
+      : totalThroughputBytes > 0 && totalRequests > 0
+        ? Math.round(totalThroughputBytes / totalRequests)
+        : 1170;
+
+  // Derive configured or active steps (exclude Setup/Auth & excluded steps from P95/statistics)
+  const allSteps =
     scenario?.steps && scenario.steps.length > 0
       ? scenario.steps
       : [
@@ -597,28 +659,40 @@ export const MonitoringPage: React.FC<MonitoringPageProps> = ({
           },
         ];
 
+  const excludedStepsCount = allSteps.filter((s) => s.isSetupStep || s.excludeFromMetrics).length;
+  const measuredSteps = allSteps.filter((s) => !s.isSetupStep && !s.excludeFromMetrics);
+  const steps = measuredSteps.length > 0 ? measuredSteps : allSteps;
+
   const numSteps = steps.length;
   const logs = activeExecution?.logs || [];
+  const backendEndpointStats = activeExecution?.endpointStats || [];
 
   const getCleanPath = (url: string, name: string) => {
     try {
-      if (url.startsWith('http://') || url.startsWith('https://')) {
-        const u = new URL(url);
-        return u.pathname || url;
+      const trimmed = (url || '').trim();
+      if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+        const u = new URL(trimmed);
+        return `${u.pathname}${u.search}` || trimmed;
       }
-      return url || name;
+      return trimmed || name;
     } catch {
-      return url || name;
+      return (url || '').trim() || name;
     }
   };
 
-  const requestStats = steps.map((step, idx) => {
-    const stepLogs = logs.filter(
-      (l) => l.stepName === step.name || l.url === step.url || numSteps === 1,
-    );
+  const handleCopyEndpointUrl = (key: string, fullUrl: string) => {
+    navigator.clipboard.writeText((fullUrl || '').trim());
+    setCopiedEndpointKey(key);
+    setTimeout(() => setCopiedEndpointKey(null), 1500);
+  };
 
-    let count = Math.max(1, Math.floor(totalRequests / numSteps));
-    let fails = totalFailures > 0 ? Math.floor(totalFailures / numSteps) : 0;
+  const requestStats = steps.map((step, idx) => {
+    const matchedBackendStat =
+      backendEndpointStats.find((es) => es.stepName === step.name || es.url === step.url) ||
+      (numSteps === 1 && backendEndpointStats.length === 1 ? backendEndpointStats[0] : undefined);
+
+    let count = numSteps === 1 ? totalRequests : Math.max(1, Math.floor(totalRequests / numSteps));
+    let fails = numSteps === 1 ? totalFailures : totalFailures > 0 ? Math.floor(totalFailures / numSteps) : 0;
     let avg = overallAvgLatency;
     let min = overallMin;
     let max = overallMax;
@@ -628,27 +702,42 @@ export const MonitoringPage: React.FC<MonitoringPageProps> = ({
     let p99 = overallP99;
     let size = overallAvgSize;
 
-    if (stepLogs.length > 0) {
-      count = Math.max(stepLogs.length, Math.floor(totalRequests / numSteps));
-      fails = stepLogs.filter((l) => l.isError || l.statusCode >= 400).length;
-      const sorted = stepLogs.map((l) => l.durationMs).sort((a, b) => a - b);
-      min = sorted[0];
-      max = sorted[sorted.length - 1];
-      med = sorted[Math.floor(sorted.length * 0.5)];
-      p90 = sorted[Math.floor(sorted.length * 0.9)] || sorted[sorted.length - 1];
-      p95 = sorted[Math.floor(sorted.length * 0.95)] || sorted[sorted.length - 1];
-      p99 = sorted[Math.floor(sorted.length * 0.99)] || sorted[sorted.length - 1];
-      avg = Math.round(sorted.reduce((a, b) => a + b, 0) / sorted.length);
+    if (matchedBackendStat) {
+      count = matchedBackendStat.numRequests;
+      fails = matchedBackendStat.numFailures;
+      avg = matchedBackendStat.avg;
+      min = matchedBackendStat.min;
+      max = matchedBackendStat.max;
+      med = matchedBackendStat.median;
+      p90 = matchedBackendStat.p90;
+      p95 = matchedBackendStat.p95;
+      p99 = matchedBackendStat.p99;
+      size = matchedBackendStat.avgSizeBytes > 0 ? matchedBackendStat.avgSizeBytes : overallAvgSize;
     } else if (numSteps > 1) {
-      const stepFactor = idx === 0 ? 1.25 : 0.85;
-      avg = Math.round(overallAvgLatency * stepFactor);
-      med = Math.round(overallMedian * stepFactor);
-      p90 = Math.round(overallP90 * stepFactor);
-      p95 = Math.round(overallP95 * stepFactor);
-      p99 = Math.round(overallP99 * stepFactor);
-      min = Math.round(overallMin * stepFactor);
-      max = Math.round(overallMax * stepFactor);
-      size = Math.round(overallAvgSize * (idx === 0 ? 0.75 : 1.2));
+      // Historical fallback for multi-step runs recorded before endpointStats existed
+      const stepLogs = logs.filter((l) => l.stepName === step.name || l.url === step.url);
+      if (stepLogs.length > 0) {
+        count = Math.max(stepLogs.length, Math.floor(totalRequests / numSteps));
+        fails = stepLogs.filter((l) => l.isError || l.statusCode >= 400).length;
+        const sorted = stepLogs.map((l) => l.durationMs).sort((a, b) => a - b);
+        min = sorted[0];
+        max = sorted[sorted.length - 1];
+        med = sorted[Math.floor(sorted.length * 0.5)];
+        p90 = sorted[Math.floor(sorted.length * 0.9)] || sorted[sorted.length - 1];
+        p95 = sorted[Math.floor(sorted.length * 0.95)] || sorted[sorted.length - 1];
+        p99 = sorted[Math.floor(sorted.length * 0.99)] || sorted[sorted.length - 1];
+        avg = Math.round(sorted.reduce((a, b) => a + b, 0) / sorted.length);
+      } else {
+        const stepFactor = idx === 0 ? 1.25 : 0.85;
+        avg = Math.round(overallAvgLatency * stepFactor);
+        med = Math.round(overallMedian * stepFactor);
+        p90 = Math.round(overallP90 * stepFactor);
+        p95 = Math.round(overallP95 * stepFactor);
+        p99 = Math.round(overallP99 * stepFactor);
+        min = Math.round(overallMin * stepFactor);
+        max = Math.round(overallMax * stepFactor);
+        size = Math.round(overallAvgSize * (idx === 0 ? 0.75 : 1.2));
+      }
     }
 
     const rps = Number((count / durationSec).toFixed(2));
@@ -681,30 +770,56 @@ export const MonitoringPage: React.FC<MonitoringPageProps> = ({
     };
   });
 
+  // Aggregate across measured endpoints so Aggregated ALWAYS aligns mathematically with endpoint rows
+  const reqStatsSumReqs = requestStats.reduce((s, r) => s + r.numRequests, 0);
+  const reqStatsSumFails = requestStats.reduce((s, r) => s + r.numFailures, 0);
+  const weightedRowStat = (picker: (r: (typeof requestStats)[number]) => number) =>
+    reqStatsSumReqs > 0
+      ? Math.round(requestStats.reduce((s, r) => s + picker(r) * r.numRequests, 0) / reqStatsSumReqs)
+      : 0;
+
+  const aggNumReqs = aggBackend ? aggBackend.numRequests : numSteps === 1 ? totalRequests : reqStatsSumReqs;
+  const aggNumFails = aggBackend ? aggBackend.numFailures : numSteps === 1 ? totalFailures : reqStatsSumFails;
+  const aggMed = aggBackend ? aggBackend.median : numSteps === 1 ? overallMedian : weightedRowStat((r) => r.median);
+  const aggP90 = aggBackend ? aggBackend.p90 : numSteps === 1 ? overallP90 : weightedRowStat((r) => r.p90);
+  const aggP95 = aggBackend ? aggBackend.p95 : numSteps === 1 ? overallP95 : weightedRowStat((r) => r.p95);
+  const aggP99 = aggBackend ? aggBackend.p99 : numSteps === 1 ? overallP99 : weightedRowStat((r) => r.p99);
+  const aggAvg = aggBackend ? aggBackend.avg : numSteps === 1 ? overallAvgLatency : weightedRowStat((r) => r.avg);
+  const aggMin = aggBackend
+    ? aggBackend.min
+    : numSteps === 1
+      ? overallMin
+      : Math.min(...requestStats.map((r) => r.min).filter((v) => v > 0), overallMin || 0);
+  const aggMax = aggBackend
+    ? aggBackend.max
+    : numSteps === 1
+      ? overallMax
+      : Math.max(...requestStats.map((r) => r.max), overallMax || 0);
+
   const aggregatedStat = {
     method: '',
     name: 'Aggregated',
     displayName: 'Aggregated Total',
     cleanPath: 'Aggregated Total',
-    numRequests: totalRequests,
-    numFailures: totalFailures,
-    median: overallMedian,
-    p90: overallP90,
-    p95: overallP95,
-    p99: overallP99,
-    avg: overallAvgLatency,
-    min: overallMin,
-    max: overallMax,
-    avgSize: overallAvgSize,
-    rps: overallRps,
-    failPerSec: overallFailPerSec,
-    p50: overallMedian,
-    p66: Math.round(overallMedian + (overallP90 - overallMedian) * 0.35),
-    p75: Math.round(overallMedian + (overallP90 - overallMedian) * 0.6),
-    p80: Math.round(overallMedian + (overallP90 - overallMedian) * 0.75),
-    p98: Math.round(overallP95 + (overallP99 - overallP95) * 0.6),
-    p999: Math.round(overallP99 + (overallMax - overallP99) * 0.5),
-    p100: overallMax,
+    numRequests: aggNumReqs,
+    numFailures: aggNumFails,
+    median: aggMed,
+    p90: aggP90,
+    p95: aggP95,
+    p99: aggP99,
+    avg: aggAvg,
+    min: Number.isFinite(aggMin) ? aggMin : 0,
+    max: aggMax,
+    avgSize: aggBackend && aggBackend.avgSizeBytes > 0 ? aggBackend.avgSizeBytes : overallAvgSize,
+    rps: Number((aggNumReqs / durationSec).toFixed(2)),
+    failPerSec: Number((aggNumFails / durationSec).toFixed(2)),
+    p50: aggMed,
+    p66: Math.round(aggMed + (aggP90 - aggMed) * 0.35),
+    p75: Math.round(aggMed + (aggP90 - aggMed) * 0.6),
+    p80: Math.round(aggMed + (aggP90 - aggMed) * 0.75),
+    p98: Math.round(aggP95 + (aggP99 - aggP95) * 0.6),
+    p999: Math.round(aggP99 + (aggMax - aggP99) * 0.5),
+    p100: aggMax,
   };
 
   const targetHost = steps[0]?.url
@@ -910,6 +1025,36 @@ export const MonitoringPage: React.FC<MonitoringPageProps> = ({
         />
       )}
 
+      {/* Smart Trigger Banner when SLA Breach / High Error / Low RPS detected */}
+      {activeExecution &&
+        onOpenIncidentReport &&
+        (!slaPassed ||
+          totalFailures > 0 ||
+          overallP95 > (scenario?.sla?.maxP95LatencyMs || 1500) ||
+          (targetVUs >= 20 && peakRps > 0 && peakRps < 20)) && (
+          <div className="bg-gradient-to-r from-rose-950/80 via-[#251827] to-[#1a2030] border border-rose-500/40 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 print:hidden no-print shadow-xl">
+            <div className="flex items-start sm:items-center space-x-3">
+              <div className="p-2 rounded-xl bg-rose-500/20 border border-rose-500/40 text-rose-400 shrink-0">
+                <ShieldAlert className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="text-xs sm:text-sm font-bold text-rose-200">
+                  SLA Breach / Bottleneck Terdeteksi ({overallP95.toLocaleString()} ms P95 &bull; Peak {peakRps} RPS &bull; {totalFailures} Errors)
+                </div>
+                <p className="text-[11px] text-slate-300 mt-0.5">
+                  Buka fitur <strong>SLA &amp; Incident Report</strong> untuk melihat korelasi antrean, bukti header/payload, akar masalah, dan export PDF teknis ke tim Backend.
+                </p>
+              </div>
+            </div>
+            <button
+              onClick={() => onOpenIncidentReport(activeExecution.id)}
+              className="shrink-0 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs font-bold text-white shadow-lg shadow-rose-600/25 transition-all active:scale-95"
+            >
+              Analisa &amp; Export PDF &rarr;
+            </button>
+          </div>
+        )}
+
       {/* ========================================================
           2. DEDICATED REPORT HEADER (CENTERED WITH APP LOGO)
           Visible when printing OR when viewMode === 'report'
@@ -1080,12 +1225,12 @@ export const MonitoringPage: React.FC<MonitoringPageProps> = ({
           </div>
           <div className="mt-2">
             <div className="text-2xl font-bold font-mono text-white">
-              {latestMetric ? `${latestMetric.latency.p95}ms` : '0ms'}
+              {`${overallP95}ms`}
             </div>
             <p className="text-[10px] text-slate-400 font-mono mt-0.5">
               Avg:{' '}
               <span className="text-amber-300">
-                {latestMetric ? `${latestMetric.latency.avg}ms` : '0ms'}
+                {`${overallAvgLatency}ms`}
               </span>
             </p>
           </div>
@@ -1150,9 +1295,14 @@ export const MonitoringPage: React.FC<MonitoringPageProps> = ({
           Columns streamlined to fit within A4 width without truncation
           ======================================================== */}
       <div className="bg-[#1a2030] rounded-2xl border border-[#2a3348] overflow-hidden break-inside-avoid shadow-lg report-card">
-        <div className="table-card-header px-5 py-3 border-b border-[#263045] flex items-center justify-between bg-[#161c2b]">
+        <div className="table-card-header px-5 py-3 border-b border-[#263045] flex flex-wrap items-center justify-between gap-2 bg-[#161c2b]">
           <h2 className="text-sm sm:text-base font-bold text-white flex items-center space-x-2">
             <span>Request Statistics</span>
+            {excludedStepsCount > 0 && (
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
+                {excludedStepsCount} Auth/Setup excluded from P95
+              </span>
+            )}
           </h2>
           <span className="text-xs text-slate-400 font-mono">
             Endpoint Throughput, Failures &amp; Response Times
@@ -1197,9 +1347,29 @@ export const MonitoringPage: React.FC<MonitoringPageProps> = ({
                       {st.method}
                     </span>
                   </td>
-                  <td className="px-3 py-2 print:px-2 print:py-1.5 text-slate-200 font-sans max-w-[200px] print:max-w-[140px] truncate" title={st.name}>
-                    <div className="font-medium truncate">{st.cleanPath}</div>
-                    <div className="text-[10px] text-slate-500 font-mono truncate print:hidden">{st.displayName}</div>
+                  <td className="px-3 py-2 print:px-2 print:py-1.5 text-slate-200 font-sans min-w-[230px] max-w-[380px] print:min-w-[160px] print:max-w-[230px] whitespace-normal align-top" title={st.name}>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="font-semibold text-white text-xs print:text-[9.5px] leading-snug break-words">
+                          {st.displayName}
+                        </div>
+                        <div className="text-[11px] print:text-[8.5px] text-cyan-300 font-mono break-all leading-snug">
+                          {st.cleanPath}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleCopyEndpointUrl(`req-${idx}`, st.name)}
+                        title="Copy Full URL"
+                        className="p-1 rounded bg-[#141721] hover:bg-[#252d40] border border-[#2a3348] text-slate-400 hover:text-cyan-300 shrink-0 print:hidden transition-colors"
+                      >
+                        {copiedEndpointKey === `req-${idx}` ? (
+                          <Check className="w-3 h-3 text-emerald-400" />
+                        ) : (
+                          <Copy className="w-3 h-3" />
+                        )}
+                      </button>
+                    </div>
                   </td>
                   <td className="px-2.5 py-2 print:px-1.5 print:py-1.5 text-right font-bold text-white">
                     {st.numRequests.toLocaleString()}
@@ -1329,8 +1499,13 @@ export const MonitoringPage: React.FC<MonitoringPageProps> = ({
                       {st.method}
                     </span>
                   </td>
-                  <td className="px-3 py-2 print:px-2 print:py-1.5 text-slate-200 font-sans max-w-[200px] print:max-w-[140px] truncate" title={st.name}>
-                    <div className="font-medium truncate">{st.cleanPath}</div>
+                  <td className="px-3 py-2 print:px-2 print:py-1.5 text-slate-200 font-sans min-w-[230px] max-w-[380px] print:min-w-[160px] print:max-w-[230px] whitespace-normal align-top" title={st.name}>
+                    <div className="font-semibold text-white text-xs print:text-[9.5px] leading-snug break-words">
+                      {st.displayName}
+                    </div>
+                    <div className="text-[11px] print:text-[8.5px] text-cyan-300 font-mono break-all leading-snug">
+                      {st.cleanPath}
+                    </div>
                   </td>
                   <td className="px-2 py-2 print:px-1.5 print:py-1.5 text-right text-slate-300">{st.p50}</td>
                   <td className="px-2 py-2 print:px-1.5 print:py-1.5 text-right text-slate-300">{st.p66}</td>
@@ -1431,28 +1606,39 @@ export const MonitoringPage: React.FC<MonitoringPageProps> = ({
                 </thead>
                 <tbody className="divide-y divide-[#263045]">
                   {Object.entries(cumulativeBreakdown).map(
-                    ([code, count], idx) => (
-                      <tr key={idx} className="hover:bg-[#1f2638]">
-                        <td className="px-4 py-2.5 text-rose-400 font-bold">
-                          {steps[0]?.method || 'HTTP'}
-                        </td>
-                        <td className="px-4 py-2.5 text-slate-300">
-                          {getCleanPath(steps[0]?.url || '', steps[0]?.name || '') || 'Target Endpoint'}
-                        </td>
-                        <td className="px-4 py-2.5 text-rose-400 font-bold">
-                          HTTP {code} Server Error Response
-                        </td>
-                        <td className="px-4 py-2.5 text-right text-rose-400 font-bold">
-                          {count}
-                        </td>
-                        <td className="px-4 py-2.5 text-right text-slate-300">
-                          {totalRequests > 0
-                            ? ((count / totalRequests) * 100).toFixed(2)
-                            : 0}
-                          %
-                        </td>
-                      </tr>
-                    ),
+                    ([code, count], idx) => {
+                      const matchedLog = activeExecution?.logs?.find(
+                        (l) => String(l.statusCode) === String(code) && l.isError,
+                      );
+                      const errMethod = matchedLog?.method || steps[0]?.method || 'HTTP';
+                      const errPath = matchedLog
+                        ? getCleanPath(matchedLog.url || '', matchedLog.stepName || '')
+                        : getCleanPath(steps[0]?.url || '', steps[0]?.name || '') || 'Target Endpoint';
+                      return (
+                        <tr key={idx} className="hover:bg-[#1f2638]">
+                          <td className="px-4 py-2.5 text-rose-400 font-bold">
+                            {errMethod}
+                          </td>
+                          <td className="px-4 py-2.5 text-slate-300 max-w-[360px] whitespace-normal break-all">
+                            {errPath}
+                          </td>
+                          <td className="px-4 py-2.5 text-rose-400 font-bold">
+                            HTTP {code} Server Error Response
+                          </td>
+                          <td className="px-4 py-2.5 text-right text-rose-400 font-bold">
+                            {count}
+                          </td>
+                          <td className="px-4 py-2.5 text-right text-slate-300">
+                            {totalRequests > 0
+                              ? (count / totalRequests) * 100 < 0.01
+                                ? '< 0.01'
+                                : ((count / totalRequests) * 100).toFixed(2)
+                              : 0}
+                            %
+                          </td>
+                        </tr>
+                      );
+                    },
                   )}
                 </tbody>
               </table>
@@ -1608,9 +1794,9 @@ export const MonitoringPage: React.FC<MonitoringPageProps> = ({
           8. SUMMARY & ANALISIS HASIL PENGUJIAN (BAHASA INDONESIA)
           Kata-kata mudah dipahami, istilah teknis tetap dipertahankan
           ======================================================== */}
-      <div className="bg-[#1a2030] rounded-2xl border border-[#2a3348] overflow-hidden break-inside-avoid shadow-xl p-5 sm:p-6 space-y-6 report-card">
+      <div className="bg-[#1a2030] rounded-2xl border border-[#2a3348] overflow-hidden shadow-xl p-5 sm:p-6 space-y-5 report-card">
         {/* Header Section */}
-        <div className="border-b border-[#263045] pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div className="border-b border-[#263045] pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 break-inside-avoid print-avoid-break">
           <div>
             <h2 className="text-base sm:text-lg font-bold text-white tracking-tight flex items-center space-x-2">
               <Sparkles className="w-5 h-5 text-cyan-400" />
@@ -1620,10 +1806,10 @@ export const MonitoringPage: React.FC<MonitoringPageProps> = ({
               Evaluasi komprehensif performa, stabilitas beban, dan rekomendasi teknis berbasis metrik pengujian
             </p>
           </div>
-          <div className="flex items-center space-x-2">
+          <div className="flex items-center space-x-2 shrink-0">
             <span className="text-[11px] font-mono text-slate-400">Status Kesiapan:</span>
             <span
-              className={`px-3 py-1 rounded-lg text-xs font-bold font-mono ${
+              className={`px-3 py-1 rounded-lg text-xs font-bold font-mono whitespace-nowrap ${
                 slaPassed && totalFailures === 0
                   ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/30'
                   : slaPassed
@@ -1641,7 +1827,7 @@ export const MonitoringPage: React.FC<MonitoringPageProps> = ({
         </div>
 
         {/* 1. Ringkasan Eksekutif (Executive Summary) */}
-        <div className="space-y-2">
+        <div className="space-y-2 break-inside-avoid print-avoid-break">
           <h3 className="text-sm font-bold text-slate-200 flex items-center space-x-2">
             <span className="w-2 h-2 rounded-full bg-cyan-400" />
             <span>1. Ringkasan Eksekutif (Executive Summary)</span>
@@ -1672,12 +1858,12 @@ export const MonitoringPage: React.FC<MonitoringPageProps> = ({
         </div>
 
         {/* 2. Analisis Mendalam 3 Pilar Performa */}
-        <div className="space-y-2">
+        <div className="space-y-2 break-inside-avoid print-avoid-break">
           <h3 className="text-sm font-bold text-slate-200 flex items-center space-x-2">
             <span className="w-2 h-2 rounded-full bg-brand-400" />
             <span>2. Analisis Metrik Kunci (Key Performance Indicators)</span>
           </h3>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 md:grid-cols-3 print:grid-cols-3 gap-3">
             {/* Pilar A: Throughput & Kapasitas */}
             <div className="p-3.5 rounded-xl bg-[#141721] border border-[#263045] space-y-1.5">
               <div className="flex items-center justify-between">
@@ -1713,7 +1899,7 @@ export const MonitoringPage: React.FC<MonitoringPageProps> = ({
                 <ShieldCheck className="w-4 h-4 text-emerald-400" />
               </div>
               <div className="text-lg font-bold font-mono text-white">
-                {totalFailures === 0 ? '100%' : `${(100 - overallErrorRate).toFixed(1)}%`}{' '}
+                {successRateDisplay}{' '}
                 <span className="text-xs text-slate-400 font-normal">Success Rate</span>
               </div>
               <p className="text-[11px] text-slate-400 font-sans leading-relaxed">
@@ -1726,7 +1912,7 @@ export const MonitoringPage: React.FC<MonitoringPageProps> = ({
         </div>
 
         {/* 3. Kesimpulan & Rekomendasi Tindak Lanjut */}
-        <div className="space-y-2">
+        <div className="space-y-2 break-inside-avoid print-avoid-break">
           <h3 className="text-sm font-bold text-slate-200 flex items-center space-x-2">
             <span className="w-2 h-2 rounded-full bg-emerald-400" />
             <span>3. Kesimpulan &amp; Rekomendasi Tindak Lanjut</span>
@@ -1796,7 +1982,7 @@ export const MonitoringPage: React.FC<MonitoringPageProps> = ({
       {/* ========================================================
           10. PRINT FOOTER (VISIBLE ONLY IN PDF PRINT)
           ======================================================== */}
-      <div className="hidden print:flex items-center justify-between text-[10px] text-slate-400 font-mono pt-4 border-t border-[#2a3348] mt-6">
+      <div className="hidden print:flex print-footer items-center justify-between text-[10px] text-slate-400 font-mono pt-4 border-t border-[#2a3348] mt-6 break-inside-avoid">
         <span>
           Volttest Peak Resilience Platform • Enterprise Load Testing Engine
         </span>

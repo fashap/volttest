@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Play,
   Save,
@@ -46,6 +46,7 @@ interface WorkspacePageProps {
   onDeleteScenario?: (id: string) => Promise<void>;
   onLaunchTest: (scenario: TestScenario) => void;
   isLaunching: boolean;
+  autoSaveStatus?: 'idle' | 'saving' | 'saved';
 }
 
 export const WorkspacePage: React.FC<WorkspacePageProps> = ({
@@ -57,12 +58,15 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
   onDeleteScenario,
   onLaunchTest,
   isLaunching,
+  autoSaveStatus = 'idle',
 }) => {
   const [copiedVar, setCopiedVar] = useState<string | null>(null);
   const [isSavedFeedback, setIsSavedFeedback] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [stepsViewMode, setStepsViewMode] = useState<'editor' | 'flowchart'>('editor');
+  const [collapsedSteps, setCollapsedSteps] = useState<Record<string, boolean>>({});
+  const stepCardRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
   const [testingExporter, setTestingExporter] = useState(false);
   const [exporterFeedback, setExporterFeedback] = useState<{ success: boolean; message: string } | null>(null);
@@ -145,9 +149,38 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
     setActiveScenario({ ...activeScenario, steps: newSteps });
   };
 
+  const scrollToStep = (stepId: string) => {
+    setCollapsedSteps((prev) => ({ ...prev, [stepId]: false }));
+    setStepsViewMode('editor');
+    setTimeout(() => {
+      stepCardRefs.current[stepId]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
+  };
+
+  const toggleStepCollapse = (stepId: string) => {
+    setCollapsedSteps((prev) => ({ ...prev, [stepId]: !prev[stepId] }));
+  };
+
+  const allStepsCollapsed =
+    activeScenario.steps.length > 0 &&
+    activeScenario.steps.every((s) => Boolean(collapsedSteps[s.id]));
+
+  const toggleCollapseAllSteps = () => {
+    if (allStepsCollapsed) {
+      setCollapsedSteps({});
+    } else {
+      const next: Record<string, boolean> = {};
+      activeScenario.steps.forEach((s) => {
+        next[s.id] = true;
+      });
+      setCollapsedSteps(next);
+    }
+  };
+
   const handleAddStep = () => {
+    const newId = `step-${Date.now()}`;
     const newStep: TestStep = {
-      id: `step-${Date.now()}`,
+      id: newId,
       name: `Step ${activeScenario.steps.length + 1}`,
       method: 'GET',
       url: 'https://httpbin.org/get',
@@ -159,6 +192,33 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
       ...activeScenario,
       steps: [...activeScenario.steps, newStep],
     });
+    scrollToStep(newId);
+  };
+
+  const handleDuplicateStep = (index: number) => {
+    const src = activeScenario.steps[index];
+    const newId = `step-${Date.now()}`;
+    const cloned: TestStep = {
+      ...src,
+      id: newId,
+      name: `${src.name} (Copy)`,
+      headers: { ...(src.headers || {}) },
+      extractors: (src.extractors || []).map((ext, i) => ({
+        ...ext,
+        id: `ext-${Date.now()}-${i}`,
+      })),
+      assertions: (src.assertions || []).map((ast, i) => ({
+        ...ast,
+        id: `ast-${Date.now()}-${i}`,
+      })),
+    };
+    const nextSteps = [...activeScenario.steps];
+    nextSteps.splice(index + 1, 0, cloned);
+    setActiveScenario({
+      ...activeScenario,
+      steps: nextSteps,
+    });
+    scrollToStep(newId);
   };
 
   const handleDeleteStep = (index: number) => {
@@ -322,6 +382,17 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
               <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-brand-500/15 text-brand-300 border border-brand-500/30">
                 Active Preset
               </span>
+              {autoSaveStatus === 'saving' && (
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30 animate-pulse">
+                  Auto-saving...
+                </span>
+              )}
+              {autoSaveStatus === 'saved' && (
+                <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                  <Check className="w-2.5 h-2.5" />
+                  <span>Auto-saved</span>
+                </span>
+              )}
             </div>
             <p className="text-[11px] sm:text-xs text-slate-400 font-medium mt-0.5">
               Configure test flows, engine parameters, traffic curves and SLA thresholds
@@ -740,7 +811,7 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-semibold text-slate-300 flex items-center gap-1.5 text-[11px]">
                     <ShieldAlert className="w-3.5 h-3.5 text-amber-400" />
-                    <span>Degradation Trip Limits (Auto-Stop Criteria)</span>
+                    <span>Degradation Trip Limits (Breakpoint Marker)</span>
                   </span>
                   <span className="text-[10px] text-slate-500 font-mono">Batas toleransi</span>
                 </div>
@@ -796,6 +867,27 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
                     />
                   </div>
                 </div>
+
+                <label className="flex items-center space-x-2 pt-1.5 text-[11px] text-slate-300 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(activeScenario.traffic.breakpoint?.autoStopOnDegradation)}
+                    onChange={(e) =>
+                      setActiveScenario({
+                        ...activeScenario,
+                        traffic: {
+                          ...activeScenario.traffic,
+                          breakpoint: {
+                            ...(activeScenario.traffic.breakpoint || { startVUs: 10, stepVUs: 25, stepIntervalSec: 15, maxVUs: 500 }),
+                            autoStopOnDegradation: e.target.checked,
+                          },
+                        },
+                      })
+                    }
+                    className="w-3.5 h-3.5 rounded bg-[#141721] border-[#32405d] text-amber-500 focus:ring-0"
+                  />
+                  <span>Auto-stop test saat melebihi SLA (kosongkan agar lanjut sampai selesai / Abort manual)</span>
+                </label>
               </div>
             </div>
           ) : (
@@ -926,7 +1018,7 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
               <label className="text-rose-400 font-medium">Circuit Breaker (5xx):</label>
               <div className="flex items-center mt-1">
                 <NumericInput
-                  min={1}
+                  min={0}
                   max={100}
                   value={activeScenario.sla.circuitBreaker5xxPct}
                   onChange={(val) =>
@@ -945,9 +1037,10 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
           </div>
 
           <div className="bg-[#141721] p-3 rounded-xl border border-[#263045] text-[11px] text-slate-400">
-            <span className="text-amber-400 font-semibold">Automatic Emergency Teardown:</span> If 5xx
-            errors exceed {activeScenario.sla.circuitBreaker5xxPct}%, the runner immediately trips the
-            circuit breaker to prevent target server degradation.
+            <span className="text-amber-400 font-semibold">Automatic Emergency Teardown:</span>{' '}
+            {activeScenario.sla.circuitBreaker5xxPct > 0
+              ? `If 5xx errors exceed ${activeScenario.sla.circuitBreaker5xxPct}%, the runner trips the circuit breaker (set 0% to disable auto-abort).`
+              : 'Disabled (0%): test continues even on 5xx spikes until completion or manual Emergency Abort.'}
           </div>
         </div>
       </div>
@@ -1375,47 +1468,108 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
 
       {/* Chained Multi-Step Builder & Visual Flow Diagram */}
       <div className="space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center space-x-2">
-            <Layers className="w-5 h-5 text-brand-400" />
-            <h2 className="text-lg font-bold text-white tracking-tight">
-              Test Scenario Steps ({activeScenario.steps.length})
-            </h2>
-          </div>
-
-          <div className="flex items-center space-x-2 self-start sm:self-auto">
-            {/* View Mode Toggle */}
-            <div className="flex items-center space-x-1 bg-[#141721] p-1 rounded-xl border border-[#263045] text-xs font-semibold">
-              <button
-                type="button"
-                onClick={() => setStepsViewMode('editor')}
-                className={`px-3 py-1.5 rounded-lg transition-all ${stepsViewMode === 'editor'
-                  ? 'bg-brand-600 text-white shadow-sm'
-                  : 'text-slate-400 hover:text-slate-200'
-                  }`}
-              >
-                Form Editor
-              </button>
-              <button
-                type="button"
-                onClick={() => setStepsViewMode('flowchart')}
-                className={`px-3 py-1.5 rounded-lg transition-all ${stepsViewMode === 'flowchart'
-                  ? 'bg-brand-600 text-white shadow-sm'
-                  : 'text-slate-400 hover:text-slate-200'
-                  }`}
-              >
-                Visual Flow Diagram
-              </button>
+        {/* Sticky Action Bar + Quick Step Navigator */}
+        <div className="sticky top-16 z-20 bg-[#141721]/95 backdrop-blur-md border border-[#263045] rounded-2xl p-3 sm:p-4 shadow-xl space-y-2.5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center space-x-2">
+              <Layers className="w-5 h-5 text-brand-400" />
+              <h2 className="text-base sm:text-lg font-bold text-white tracking-tight">
+                Test Scenario Steps ({activeScenario.steps.length})
+              </h2>
             </div>
 
-            <button
-              onClick={handleAddStep}
-              className="flex items-center space-x-1.5 px-3.5 py-2 rounded-xl bg-brand-600 hover:bg-brand-500 text-xs font-semibold text-white shadow-md shadow-brand-600/20 transition-all active:scale-95"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Add Step</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+              {/* View Mode Toggle */}
+              <div className="flex items-center space-x-1 bg-[#0e1119] p-1 rounded-xl border border-[#263045] text-xs font-semibold">
+                <button
+                  type="button"
+                  onClick={() => setStepsViewMode('editor')}
+                  className={`px-3 py-1.5 rounded-lg transition-all ${stepsViewMode === 'editor'
+                    ? 'bg-brand-600 text-white shadow-sm'
+                    : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                >
+                  Form Editor
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStepsViewMode('flowchart')}
+                  className={`px-3 py-1.5 rounded-lg transition-all ${stepsViewMode === 'flowchart'
+                    ? 'bg-brand-600 text-white shadow-sm'
+                    : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                >
+                  Visual Flow Diagram
+                </button>
+              </div>
+
+              {stepsViewMode === 'editor' && activeScenario.steps.length > 1 && (
+                <button
+                  type="button"
+                  onClick={toggleCollapseAllSteps}
+                  className="flex items-center space-x-1.5 px-3 py-2 rounded-xl bg-[#1e2638] hover:bg-[#27324a] border border-[#32405d] text-xs font-semibold text-slate-200 transition-all"
+                  title={allStepsCollapsed ? 'Buka semua step' : 'Ciutkan semua step agar mudah discroll'}
+                >
+                  {allStepsCollapsed ? (
+                    <ChevronDown className="w-3.5 h-3.5 text-cyan-400" />
+                  ) : (
+                    <ChevronUp className="w-3.5 h-3.5 text-cyan-400" />
+                  )}
+                  <span>{allStepsCollapsed ? 'Expand All' : 'Collapse All'}</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={handleAddStep}
+                className="flex items-center space-x-1.5 px-3.5 py-2 rounded-xl bg-brand-600 hover:bg-brand-500 text-xs font-semibold text-white shadow-md shadow-brand-600/20 transition-all active:scale-95"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add Step</span>
+              </button>
+            </div>
           </div>
+
+          {/* Warning when ALL steps are marked Setup / Auth (1x) */}
+          {stepsViewMode === 'editor' &&
+            activeScenario.steps.length > 0 &&
+            activeScenario.steps.every((s) => s.isSetupStep) && (
+              <div className="flex items-center space-x-2 px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-500/35 text-[11px] text-amber-200">
+                <AlertCircle className="w-4 h-4 text-amber-400 shrink-0" />
+                <span>
+                  Semua step sedang dicentang <strong>Setup / Auth (1x)</strong>. Tambahkan Step fitur baru atau uncheck <strong>Setup / Auth (1x)</strong> jika memang ingin menguji beban endpoint tersebut.
+                </span>
+              </div>
+            )}
+
+          {/* Quick Jump Pills when > 1 step */}
+          {stepsViewMode === 'editor' && activeScenario.steps.length > 1 && (
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 pt-1 border-t border-[#222b3e]">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 shrink-0 mr-1">
+                Quick Jump:
+              </span>
+              {activeScenario.steps.map((s, sIdx) => {
+                const isCol = Boolean(collapsedSteps[s.id]);
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => scrollToStep(s.id)}
+                    title={`${s.method} ${s.url}`}
+                    className={`shrink-0 flex items-center space-x-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-medium transition-all ${
+                      isCol
+                        ? 'bg-[#1a2030]/60 border-[#263045] text-slate-400 hover:text-white hover:border-cyan-500/40'
+                        : 'bg-[#1e2638] border-[#32405d] text-slate-200 hover:border-cyan-400/60'
+                    }`}
+                  >
+                    <span className="font-mono font-bold text-cyan-400">{sIdx + 1}.</span>
+                    <span className="text-[10px] font-mono text-amber-300">{s.method}</span>
+                    <span className="max-w-[110px] truncate">{s.name || `Step ${sIdx + 1}`}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         {/* Visual Flow Diagram or Step Cards List */}
@@ -1429,56 +1583,153 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
             {activeScenario.steps.map((step, idx) => {
               const isFirst = idx === 0;
               const isLast = idx === activeScenario.steps.length - 1;
+              const isCollapsed = Boolean(collapsedSteps[step.id]);
 
               return (
                 <div
                   key={step.id}
-                  className="bg-[#1a2030] rounded-2xl border border-[#2a3348] p-5 space-y-4 transition-all shadow-sm hover:border-[#384561]"
+                  ref={(el) => {
+                    stepCardRefs.current[step.id] = el;
+                  }}
+                  className="bg-[#1a2030] rounded-2xl border border-[#2a3348] p-4 sm:p-5 space-y-4 transition-all shadow-sm hover:border-[#384561] scroll-mt-44"
                 >
                   {/* Step Header */}
-                  <div className="flex items-center justify-between pb-3 border-b border-[#263045]">
-                    <div className="flex items-center space-x-3">
-                      <span className="w-6 h-6 rounded-lg bg-[#252d40] text-slate-300 flex items-center justify-center text-xs font-bold font-mono">
+                  <div className={`flex flex-wrap items-center justify-between gap-2 ${isCollapsed ? '' : 'pb-3 border-b border-[#263045]'}`}>
+                    <div className="flex flex-wrap items-center gap-2 min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => toggleStepCollapse(step.id)}
+                        title={isCollapsed ? 'Expand step' : 'Collapse step'}
+                        className="w-6 h-6 rounded-lg bg-[#252d40] hover:bg-[#313c54] text-slate-300 flex items-center justify-center text-xs font-bold font-mono shrink-0 transition-colors"
+                      >
                         {idx + 1}
-                      </span>
+                      </button>
                       <input
                         type="text"
                         value={step.name}
                         onChange={(e) => handleUpdateStep(idx, { name: e.target.value })}
                         placeholder="Step Name"
-                        className="bg-transparent text-sm font-bold text-white border-b border-transparent hover:border-slate-600 focus:border-brand-500 focus:outline-none px-1"
+                        className="bg-transparent text-sm font-bold text-white border-b border-transparent hover:border-slate-600 focus:border-brand-500 focus:outline-none px-1 min-w-[120px]"
                       />
+                      {step.isSetupStep && (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+                          SETUP 1x • NON-P95
+                        </span>
+                      )}
+                      {!step.isSetupStep && step.excludeFromMetrics && (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                          EXCLUDED FROM P95
+                        </span>
+                      )}
+                      {isCollapsed && (
+                        <button
+                          type="button"
+                          onClick={() => toggleStepCollapse(step.id)}
+                          className="flex items-center space-x-1.5 text-[11px] font-mono text-slate-400 hover:text-cyan-300 truncate max-w-[360px]"
+                        >
+                          <span className="px-1.5 py-0.5 rounded bg-[#141721] text-brand-300 font-bold">{step.method}</span>
+                          <span className="truncate">{step.url}</span>
+                        </button>
+                      )}
                     </div>
 
-                    <div className="flex items-center space-x-1">
-                      <button
-                        disabled={isFirst}
-                        onClick={() => handleMoveStep(idx, 'up')}
-                        aria-label="Move Step Up"
-                        className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-[#252d40] disabled:opacity-30"
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label
+                        title="Jalankan step ini 1x saja sebelum load test dimulai (cocok untuk Login ambil Bearer token) dan kecualikan dari hitungan P95/SLA"
+                        className={`flex items-center space-x-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer transition-all ${
+                          step.isSetupStep
+                            ? 'bg-indigo-500/20 border-indigo-500/50 text-indigo-200'
+                            : 'bg-[#141721] border-[#263045] text-slate-400 hover:text-slate-200'
+                        }`}
                       >
-                        <ChevronUp className="w-4 h-4" />
-                      </button>
-                      <button
-                        disabled={isLast}
-                        onClick={() => handleMoveStep(idx, 'down')}
-                        aria-label="Move Step Down"
-                        className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-[#252d40] disabled:opacity-30"
+                        <input
+                          type="checkbox"
+                          checked={Boolean(step.isSetupStep)}
+                          onChange={(e) =>
+                            handleUpdateStep(idx, {
+                              isSetupStep: e.target.checked,
+                              excludeFromMetrics: e.target.checked ? true : step.excludeFromMetrics,
+                            })
+                          }
+                          className="w-3.5 h-3.5 rounded border-slate-600 bg-[#141721] text-indigo-500 focus:ring-0"
+                        />
+                        <span>Setup / Auth (1x)</span>
+                      </label>
+
+                      <label
+                        title="Tetap dijalankan saat load test, tapi tidak dihitung dalam kalkulasi P95, Avg Latency, RPS, & SLA"
+                        className={`flex items-center space-x-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer transition-all ${
+                          step.isSetupStep || step.excludeFromMetrics
+                            ? 'bg-amber-500/15 border-amber-500/40 text-amber-200'
+                            : 'bg-[#141721] border-[#263045] text-slate-400 hover:text-slate-200'
+                        }`}
                       >
-                        <ChevronDown className="w-4 h-4" />
-                      </button>
-                      <button
-                        onClick={() => handleDeleteStep(idx)}
-                        disabled={activeScenario.steps.length <= 1}
-                        aria-label="Delete Step"
-                        className="p-1 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 disabled:opacity-30"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                        <input
+                          type="checkbox"
+                          checked={Boolean(step.isSetupStep || step.excludeFromMetrics)}
+                          disabled={Boolean(step.isSetupStep)}
+                          onChange={(e) => handleUpdateStep(idx, { excludeFromMetrics: e.target.checked })}
+                          className="w-3.5 h-3.5 rounded border-slate-600 bg-[#141721] text-amber-500 focus:ring-0 disabled:opacity-60"
+                        />
+                        <span>Exclude dari P95</span>
+                      </label>
+
+                      <div className="flex items-center space-x-1 pl-1">
+                        <button
+                          type="button"
+                          onClick={() => toggleStepCollapse(step.id)}
+                          aria-label={isCollapsed ? 'Expand Step' : 'Collapse Step'}
+                          title={isCollapsed ? 'Buka detail step' : 'Ciutkan detail step'}
+                          className="p-1 rounded-lg text-cyan-400 hover:text-cyan-300 hover:bg-[#252d40]"
+                        >
+                          {isCollapsed ? <ChevronDown className="w-4 h-4" /> : <ChevronUp className="w-4 h-4" />}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDuplicateStep(idx)}
+                          aria-label="Duplicate Step"
+                          title="Duplikat step ini"
+                          className="p-1 rounded-lg text-slate-400 hover:text-cyan-300 hover:bg-[#252d40]"
+                        >
+                          <Copy className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isFirst}
+                          onClick={() => handleMoveStep(idx, 'up')}
+                          aria-label="Move Step Up"
+                          title="Geser step ke atas"
+                          className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-[#252d40] disabled:opacity-30"
+                        >
+                          <ChevronUp className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isLast}
+                          onClick={() => handleMoveStep(idx, 'down')}
+                          aria-label="Move Step Down"
+                          title="Geser step ke bawah"
+                          className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-[#252d40] disabled:opacity-30"
+                        >
+                          <ChevronDown className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteStep(idx)}
+                          disabled={activeScenario.steps.length <= 1}
+                          aria-label="Delete Step"
+                          title="Hapus step"
+                          className="p-1 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 disabled:opacity-30"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
                   </div>
 
-                  {/* HTTP Request Input */}
+                  {!isCollapsed && (
+                    <>
+                      {/* HTTP Request Input */}
                   <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
                     <div className="md:col-span-2">
                       <select
@@ -1516,6 +1767,112 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
                       />
                       <span className="text-[11px] text-slate-500">sec</span>
                     </div>
+                  </div>
+
+                  {/* Request Headers Editor */}
+                  <div className="bg-[#141721] p-3.5 rounded-xl border border-[#263045] space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center space-x-1.5 text-xs font-semibold text-slate-300">
+                        <ShieldCheck className="w-3.5 h-3.5 text-cyan-400" />
+                        <span>Request Headers:</span>
+                        <span className="text-[10px] text-slate-500 font-normal">
+                          ({Object.keys(step.headers || {}).length} header)
+                        </span>
+                      </div>
+
+                      <div className="flex items-center space-x-1.5">
+                        {!Object.keys(step.headers || {}).some((k) => k.toLowerCase() === 'authorization') && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const firstVar = activeScenario.steps
+                                .slice(0, idx)
+                                .flatMap((s) => s.extractors || [])
+                                .map((e) => e.variableName)
+                                .find(Boolean);
+                              handleUpdateStep(idx, {
+                                headers: {
+                                  ...(step.headers || {}),
+                                  Authorization: firstVar ? `Bearer {{${firstVar}}}` : 'Bearer PASTE_TOKEN_DISINI',
+                                },
+                              });
+                            }}
+                            className="px-2 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-[10px] font-semibold text-cyan-300 transition-all"
+                          >
+                            + Bearer Auth
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const existing = step.headers || {};
+                            let n = Object.keys(existing).length + 1;
+                            while (existing[`X-Header-${n}`] !== undefined) n++;
+                            handleUpdateStep(idx, {
+                              headers: { ...existing, [`X-Header-${n}`]: '' },
+                            });
+                          }}
+                          className="flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-[#252d40] hover:bg-[#2d374e] text-[11px] font-semibold text-cyan-300 transition-all"
+                        >
+                          <Plus className="w-3 h-3" />
+                          <span>Add Header</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {Object.keys(step.headers || {}).length === 0 ? (
+                      <p className="text-[11px] text-slate-500 italic">
+                        Belum ada custom header. Klik "+ Bearer Auth" untuk menambahkan Authorization token.
+                      </p>
+                    ) : (
+                      <div className="space-y-1.5">
+                        {Object.entries(step.headers || {}).map(([hKey, hVal], hIdx) => (
+                          <div key={hIdx} className="flex items-center gap-2">
+                            <input
+                              type="text"
+                              value={hKey}
+                              onChange={(e) => {
+                                const newKey = e.target.value;
+                                const entries = Object.entries(step.headers || {});
+                                const updatedHeaders: Record<string, string> = {};
+                                entries.forEach(([k, v], i) => {
+                                  updatedHeaders[i === hIdx ? newKey : k] = v;
+                                });
+                                handleUpdateStep(idx, { headers: updatedHeaders });
+                              }}
+                              placeholder="Header Key (e.g. Authorization)"
+                              className="w-44 sm:w-52 bg-[#1b202e] text-cyan-300 border border-[#2b354b] rounded-lg px-2.5 py-1.5 text-[11px] font-mono focus:outline-none focus:border-cyan-500"
+                            />
+                            <input
+                              type="text"
+                              value={hVal}
+                              onChange={(e) => {
+                                const newVal = e.target.value;
+                                const entries = Object.entries(step.headers || {});
+                                const updatedHeaders: Record<string, string> = {};
+                                entries.forEach(([k, v], i) => {
+                                  updatedHeaders[k] = i === hIdx ? newVal : v;
+                                });
+                                handleUpdateStep(idx, { headers: updatedHeaders });
+                              }}
+                              placeholder="Header Value (e.g. Bearer {{auth_token}})"
+                              className="flex-1 bg-[#1b202e] text-slate-200 border border-[#2b354b] rounded-lg px-2.5 py-1.5 text-[11px] font-mono focus:outline-none focus:border-cyan-500"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const entries = Object.entries(step.headers || {}).filter((_, i) => i !== hIdx);
+                                handleUpdateStep(idx, { headers: Object.fromEntries(entries) });
+                              }}
+                              aria-label="Remove Header"
+                              className="p-1.5 text-slate-400 hover:text-rose-400"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
 
                   {/* Body editor if not GET */}
@@ -1795,10 +2152,22 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
                         ))}
                       </div>
                     )}
-                  </div>
+                      </div>
+                    </>
+                  )}
                 </div>
               );
             })}
+
+            {/* Bottom Dynamic Add Step Button */}
+            <button
+              type="button"
+              onClick={handleAddStep}
+              className="w-full py-3.5 px-4 rounded-2xl border-2 border-dashed border-[#2d3a55] hover:border-brand-500/70 bg-[#141721]/60 hover:bg-[#1a2235] text-slate-300 hover:text-white flex items-center justify-center space-x-2 text-xs font-bold transition-all group"
+            >
+              <Plus className="w-4 h-4 text-brand-400 group-hover:scale-110 transition-transform" />
+              <span>Tambah Step Baru (#{activeScenario.steps.length + 1})</span>
+            </button>
           </div>
         )}
       </div>

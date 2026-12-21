@@ -1,4 +1,12 @@
-import { TestScenario, TestExecution, SystemEnvironmentStatus, SystemResourceUsage } from '../types';
+import {
+  TestScenario,
+  TestExecution,
+  SystemEnvironmentStatus,
+  SystemResourceUsage,
+  SavedScriptEntry,
+  IncidentQueueItem,
+  TechnicalDiagnosticReport,
+} from '../types';
 
 const API_BASE = '/api';
 
@@ -322,5 +330,95 @@ export async function testPrometheusExporter(url: string): Promise<{
   if (!res.ok) throw new Error('Gagal menghubungi metrics exporter');
   return res.json();
 }
+
+// ----------------------------------------------------
+// Saved Script Library API Services
+// ----------------------------------------------------
+
+export async function getSavedScripts(): Promise<SavedScriptEntry[]> {
+  const res = await fetch(`${API_BASE}/scripts`);
+  if (!res.ok) throw new Error('Failed to fetch saved scripts');
+  return res.json();
+}
+
+export async function saveScriptToLibrary(scenario: TestScenario): Promise<SavedScriptEntry> {
+  const res = await fetch(`${API_BASE}/scripts`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(scenario),
+  });
+  if (!res.ok) throw new Error('Failed to save script to library');
+  return res.json();
+}
+
+export async function deleteSavedScript(id: string): Promise<{ success: boolean }> {
+  const res = await fetch(`${API_BASE}/scripts/${id}`, {
+    method: 'DELETE',
+  });
+  if (!res.ok) throw new Error('Failed to delete saved script');
+  return res.json();
+}
+
+// ----------------------------------------------------
+// SLA Incident Analyzer & PDF Report APIs
+// ----------------------------------------------------
+
+export async function getIncidentReports(minRps = 0): Promise<IncidentQueueItem[]> {
+  const res = await fetch(`${API_BASE}/reports/incidents?minRps=${encodeURIComponent(minRps)}`);
+  if (!res.ok) throw new Error('Failed to fetch incident reports');
+  return res.json();
+}
+
+export async function analyzeIncident(
+  executionId: string,
+  options?: {
+    baselineId?: string;
+    qaNotes?: string;
+    minRps?: number;
+    serverVcpu?: number;
+    serverRamGb?: number;
+    envName?: string;
+  },
+): Promise<TechnicalDiagnosticReport> {
+  const res = await fetch(`${API_BASE}/reports/analyze/${encodeURIComponent(executionId)}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(options || {}),
+  });
+  if (!res.ok) throw new Error('Failed to analyze execution report');
+  return res.json();
+}
+
+export async function downloadIncidentPdf(options: {
+  executionId: string;
+  baselineId?: string;
+  qaNotes?: string;
+  minRps?: number;
+  serverVcpu?: number;
+  serverRamGb?: number;
+  envName?: string;
+}): Promise<{ blob: Blob; fileName: string }> {
+  const res = await fetch(`${API_BASE}/reports/export-pdf`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(options),
+  });
+  if (!res.ok) {
+    let errText = 'Gagal membuat file PDF';
+    try {
+      const errJson = await res.json();
+      if (errJson?.message) errText = errJson.message;
+    } catch {
+      // ignore
+    }
+    throw new Error(errText);
+  }
+  const disposition = res.headers.get('Content-Disposition') || '';
+  const match = disposition.match(/filename="?([^"]+)"?/i);
+  const fileName = match?.[1] || `Volttest_Incident_Report_${options.executionId.slice(0, 8)}.pdf`;
+  const blob = await res.blob();
+  return { blob, fileName };
+}
+
 
 

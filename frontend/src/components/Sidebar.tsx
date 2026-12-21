@@ -10,6 +10,8 @@ import {
   Globe,
   X,
   Zap,
+  FileCode2,
+  ShieldAlert,
 } from 'lucide-react';
 import volttestIcon from '../assets/volttest-icon.png';
 
@@ -20,6 +22,7 @@ export interface TabItem {
   icon: React.ComponentType<{ className?: string }>;
   description?: string;
   alert?: boolean;
+  badgeCount?: number;
 }
 
 interface SidebarProps {
@@ -32,6 +35,7 @@ interface SidebarProps {
   setIsCollapsed: (collapsed: boolean | ((prev: boolean) => boolean)) => void;
   mobileOpen: boolean;
   setMobileOpen: (open: boolean) => void;
+  incidentCount?: number;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -44,10 +48,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
   setIsCollapsed,
   mobileOpen,
   setMobileOpen,
+  incidentCount = 0,
 }) => {
   const tabs: TabItem[] = [
     { id: 'workspace', label: 'Workspace', fullLabel: 'Workspace & Scenario', icon: Gauge, description: 'Design & execute test scenarios' },
+    { id: 'scripts', label: 'Scripts', fullLabel: 'Script Library', icon: FileCode2, description: 'Saved & executed test scripts' },
     { id: 'monitoring', label: 'Live Monitor', fullLabel: 'Live Monitoring', icon: Activity, alert: isRunning, description: 'Real-time telemetry & RPS' },
+    { id: 'reports', label: 'SLA Reports', fullLabel: 'SLA & Incident Report', icon: ShieldAlert, badgeCount: incidentCount, description: 'Auto bottleneck diagnosis & PDF export' },
     { id: 'logs', label: 'Logs', fullLabel: 'Log & Debugger', icon: Terminal, description: 'Traces & Smart Root Cause' },
     { id: 'benchmark', label: 'Benchmark', fullLabel: 'A/B Benchmark', icon: GitCompare, description: 'Compare historical test runs' },
     { id: 'chaos', label: 'Chaos', fullLabel: 'Chaos & Sandbox', icon: Flame, description: 'Jitter injection & Mock API' },
@@ -187,6 +194,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       {tab.alert && isCollapsed && (
                         <span className="hidden md:block absolute -top-1 -right-1 w-2 h-2 rounded-full bg-emerald-400 ring-2 ring-[#161a25] animate-pulse" />
                       )}
+                      {!tab.alert && (tab.badgeCount || 0) > 0 && isCollapsed && (
+                        <span className="hidden md:block absolute -top-1 -right-1 w-2 h-2 rounded-full bg-rose-500 ring-2 ring-[#161a25]" />
+                      )}
                     </div>
 
                     {/* Text Label (shown when expanded, or on mobile) */}
@@ -212,6 +222,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       </span>
                     </div>
                   )}
+                  {!tab.alert && (tab.badgeCount || 0) > 0 && (
+                    <div
+                      className={`shrink-0 transition-opacity duration-200 ${
+                        isCollapsed ? 'md:hidden' : 'flex'
+                      }`}
+                    >
+                      <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/20 text-rose-400 border border-rose-500/30 font-mono">
+                        {tab.badgeCount}
+                      </span>
+                    </div>
+                  )}
                 </button>
 
                 {/* Floating Tooltip (Only on collapsed desktop mode) */}
@@ -222,6 +243,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       {tab.alert && (
                         <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
                           LIVE
+                        </span>
+                      )}
+                      {!tab.alert && (tab.badgeCount || 0) > 0 && (
+                        <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-rose-500/20 text-rose-400 border border-rose-500/30">
+                          {tab.badgeCount}
                         </span>
                       )}
                     </div>

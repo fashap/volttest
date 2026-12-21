@@ -4,9 +4,10 @@ import { RunnerService } from './runner.service';
 import { TranspilerModule } from '../transpiler/transpiler.module';
 import { MetricsModule } from '../metrics/metrics.module';
 import { TelegramModule } from '../telegram/telegram.module';
+import { ScriptLibraryModule } from '../scripts/script-library.module';
 
 @Module({
-  imports: [TranspilerModule, MetricsModule, forwardRef(() => TelegramModule)],
+  imports: [TranspilerModule, MetricsModule, ScriptLibraryModule, forwardRef(() => TelegramModule)],
   controllers: [RunnerController],
   providers: [RunnerService],
   exports: [RunnerService],

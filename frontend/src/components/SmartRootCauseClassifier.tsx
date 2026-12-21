@@ -28,12 +28,32 @@ export const SmartRootCauseClassifier: React.FC<SmartRootCauseClassifierProps> =
 }) => {
   if (!execution) return null;
 
-  // Aggregate metrics
-  const totalRequests = execution.totalRequests || 0;
+  // Aggregate metrics (fallback to non-zero metric snapshots during live runs)
+  const nonZeroMetricSnaps = metrics.filter(
+    (m) => m.rps > 0 && ((m.latency?.p95 || 0) > 0 || (m.latency?.avg || 0) > 0),
+  );
+  const totalRequests =
+    execution.totalRequests ||
+    metrics.reduce((acc, m) => acc + (m.rps || 0), 0) ||
+    0;
   const totalFailures = metrics.reduce((acc, m) => acc + (m.errors?.total || 0), 0);
   const errorRate = totalRequests > 0 ? Number(((totalFailures / totalRequests) * 100).toFixed(2)) : 0;
-  const avgLatency = execution.avgLatencyMs || 0;
-  const p95Latency = execution.p95LatencyMs || 0;
+  const avgLatency =
+    execution.avgLatencyMs ||
+    (nonZeroMetricSnaps.length > 0
+      ? Math.round(
+          nonZeroMetricSnaps.reduce((acc, m) => acc + (m.latency?.avg || 0), 0) /
+            nonZeroMetricSnaps.length,
+        )
+      : 0);
+  const p95Latency =
+    execution.p95LatencyMs ||
+    (nonZeroMetricSnaps.length > 0
+      ? Math.round(
+          nonZeroMetricSnaps.reduce((acc, m) => acc + (m.latency?.p95 || 0), 0) /
+            nonZeroMetricSnaps.length,
+        )
+      : 0);
 
   // Error breakdown aggregation
   const errorBreakdown: Record<string, number> = {};
@@ -241,24 +261,24 @@ export const SmartRootCauseClassifier: React.FC<SmartRootCauseClassifierProps> =
             <div className="mt-3">
               <div className="flex items-start space-x-2">
                 {getStatusIcon(dbStatus)}
-                <h4 className="text-xs sm:text-sm font-semibold text-slate-100 print:text-slate-900 leading-snug">
+                <h4 className="text-xs sm:text-sm font-semibold text-slate-100 leading-snug">
                   {dbTitle}
                 </h4>
               </div>
-              <p className="text-[11px] text-slate-400 print:text-slate-700 mt-2 leading-relaxed">
+              <p className="text-[11px] text-slate-400 mt-2 leading-relaxed">
                 {dbDiagnostics}
               </p>
             </div>
           </div>
 
-          <div className="mt-4 pt-3 border-t border-[#263045]/60 print:border-slate-200">
-            <div className="text-[10px] uppercase font-bold text-slate-400 print:text-slate-600 mb-1.5 flex items-center space-x-1">
+          <div className="mt-4 pt-3 border-t border-[#263045]/60">
+            <div className="text-[10px] uppercase font-bold text-slate-400 mb-1.5 flex items-center space-x-1">
               <span>Rekomendasi Rekayasa:</span>
             </div>
-            <ul className="space-y-1 text-[11px] text-slate-300 print:text-slate-800">
+            <ul className="space-y-1 text-[11px] text-slate-300">
               {dbRecommendations.map((rec, i) => (
                 <li key={i} className="flex items-start space-x-1.5">
-                  <span className="text-cyan-400 print:text-slate-600">•</span>
+                  <span className="text-cyan-400">•</span>
                   <span dangerouslySetInnerHTML={{ __html: rec }} />
                 </li>
               ))}
